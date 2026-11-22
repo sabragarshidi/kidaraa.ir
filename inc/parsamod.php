@@ -186,6 +186,11 @@ function kidara_pm_sync_product(int $pm_id): string
         }
     }
     $product->update_meta_data('_pm_synced', time());
+    // Supplier's winter line (girls 32 / boys 33 sit under «پاییزی-زمستانی») → tag for the home «پاییز و زمستان» section.
+    if (array_intersect($cats, [20, 32, 33])) {
+        if (!term_exists('autumn-winter', 'product_tag')) wp_insert_term('پاییز و زمستان', 'product_tag', ['slug' => 'autumn-winter']);
+        wp_set_object_terms($product->get_id(), 'autumn-winter', 'product_tag', true);
+    }
 
     if (!$vars) {
         $reg = kidara_pm_price($p['prices']['regular_price'] ?? 0);

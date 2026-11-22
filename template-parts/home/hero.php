@@ -63,7 +63,7 @@ function kd_hero_lv(array $vars): string
     }
     /* text block: sizes are design px scaled by --hu, per Rev level */
     .kd-hero { --ts: 30; --ps: 15; --bs: 15; --es: 13; --bh: 46; --gap: 14; }
-    .kd-hero .kd-txt { display:flex; flex-direction:column; align-items:center; text-align:center; gap:calc(var(--gap)*var(--hu)); }
+    .kd-hero .kd-txt { display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:calc(var(--gap)*var(--hu)); }
     .kd-hero .kd-eyebrow { display:inline-flex; align-items:center; gap:calc(8*var(--hu)); background:#fff; border:1px solid var(--color-border); border-radius:999px; padding:calc(6*var(--hu)) calc(18*var(--hu)); font-size:calc(var(--es)*var(--hu)); line-height:1.6; color:var(--color-accent-dark); box-shadow:0 2px 12px rgba(0,0,0,.04); }
     .kd-hero .kd-eyebrow::before { content:""; width:calc(8*var(--hu)); height:calc(8*var(--hu)); border-radius:50%; background:var(--color-hot); flex:none; }
     .kd-hero .kd-title { margin:0; font-size:calc(var(--ts)*var(--hu)); line-height:1.5; font-weight:700; color:var(--color-heading); }
@@ -109,7 +109,7 @@ function kd_hero_lv(array $vars): string
                              style="<?= kd_hero_lv(['x' => [280, 30, 30, 132], 'y' => [0, 0, 0, 290], 'w' => [498, 350, 330, 216], 'h' => [732, 514, 485, 318]]) ?>">
                         <!-- text group -->
                         <div class="kd-l kd-txt absolute z-[8] start-[calc(var(--x)*var(--hu))] top-[calc(var(--y)*var(--hu))] h-[calc(var(--h)*var(--hu))] w-[calc(var(--w)*var(--hu))]"
-                             style="<?= kd_hero_lv(['x' => [300, 50, 30, 70], 'y' => [170, 142, 137, 452], 'w' => [780, 560, 340, 340], 'h' => [460, 400, 300, 220]]) ?>">
+                             style="<?= kd_hero_lv(['x' => [300, 50, 30, 70], 'y' => [148, 136, 65, 452], 'w' => [780, 560, 340, 340], 'h' => [732, 514, 485, 220]]) ?>">
                             <span class="kd-eyebrow"><?= esc_html($s['eyebrow']) ?></span>
                             <h2 class="kd-title"><?= esc_html($s['line']) ?><br><span class="kd-mark"><?= esc_html($s['mark']) ?></span></h2>
                             <p class="kd-lead"><?= esc_html($s['text']) ?></p>

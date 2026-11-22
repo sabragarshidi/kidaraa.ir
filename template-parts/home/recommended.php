@@ -11,6 +11,7 @@ $kd_ids = (new WP_Query([
     'orderby'        => ['kd_sales' => 'DESC', 'date' => 'DESC'],
 ]))->posts;
 $products = array_filter(array_map('kidara_card_args', $kd_ids));
+$GLOBALS['kidara_home_shown'] = array_merge($GLOBALS['kidara_home_shown'] ?? [], $kd_ids); // later sliders skip these
 ?>
 <section class="container mt-25">
     <?php get_template_part('template-parts/section-title', null, ['title' => 'پرفروش‌ترین‌ها', 'subtitle' => 'شیک، راحت و مطابق مد روز']); ?>

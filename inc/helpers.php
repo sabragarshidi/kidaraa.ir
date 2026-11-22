@@ -320,6 +320,29 @@ function kidara_home_products(int $limit, array $args = [], int $skip = 0): arra
     return count($out) < $limit && $skip ? array_slice($mixed, 0, $limit) : $out;
 }
 
+/** Sub-categories (any depth) of a top category whose name is a two-piece set, e.g. «بلوز شلوار دخترانه», «ست نوزادی». */
+function kidara_set_cat_ids(string $parent_slug): array
+{
+    $parent = get_term_by('slug', $parent_slug, 'product_cat');
+    if (!$parent) return [];
+    $re = '/(^|\s)ست(\s|$)|بلوز\s*و?\s*شلوار|هودی\s*و?\s*شلوار|سو[یئ]یشرت\s*و?\s*شلوار|تی\s?شرت\s*و?\s*شلوار|تاپ\s*و?\s*شلوار|کت\s*و?\s*(شلوار|دامن)|شومیز\s*و?\s*(شلوار|دامن)|کراپ\s*و?\s*شلوار/u';
+    $out = [];
+    foreach (get_terms(['taxonomy' => 'product_cat', 'child_of' => $parent->term_id, 'hide_empty' => true]) as $t) {
+        if (preg_match($re, $t->name)) $out[] = (int) $t->term_id;
+    }
+    return $out;
+}
+
+/** Warm-clothing categories (کاپشن، پافر، هودی، سویشرت، بافت، زمستانی، پاییزی). */
+function kidara_winter_cat_ids(): array
+{
+    $out = [];
+    foreach (get_terms(['taxonomy' => 'product_cat', 'hide_empty' => true]) as $t) {
+        if (preg_match('/کاپشن|پافر|هودی|سو[یئ]یشرت|بافت|زمستان|پاییز/u', $t->name)) $out[] = (int) $t->term_id;
+    }
+    return $out;
+}
+
 // Shop/category archives: 20 products per page.
 add_filter('loop_shop_per_page', fn() => 20, 20);
 

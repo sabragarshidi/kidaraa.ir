@@ -145,7 +145,23 @@ function kidara_color_hex(string $name): ?string
         'فیروزه‌ای' => '#3cc3c3', 'فیروزه ای' => '#3cc3c3', 'بنفش' => '#8e6cc2', 'یاسی' => '#c8a2d8', 'قهوه‌ای' => '#8b5a3c', 'قهوه ای' => '#8b5a3c',
         'کرم' => '#efe3c8', 'بژ' => '#e4d3b5', 'شیری' => '#f8f3e6', 'نباتی' => '#f6ecd0', 'طلایی' => '#d4af37', 'نقره‌ای' => '#c0c0c0',
         'white' => '#ffffff', 'black' => '#222222', 'red' => '#d64545', 'pink' => '#f4a7b9', 'blue' => '#4a90d9', 'green' => '#5aa469', 'yellow' => '#f5d04c', 'gray' => '#9a9a9a', 'grey' => '#9a9a9a'];
-    return $map[mb_strtolower(trim($name))] ?? null;
+    $map += ['سدری' => '#8fa89a', 'سبزآبی' => '#4f9a94', 'سبز آبی' => '#4f9a94', 'خردلی' => '#d4a72c', 'سرخابی' => '#c8326e', 'نخودی' => '#ecdcb5',
+        'آبی تیره' => '#2d4f86', 'طوسی آبی' => '#7d8fa3', 'کالباسی' => '#f2a38a', 'سماقی' => '#8a2c3d', 'گوجه ای' => '#e0533d', 'آجری' => '#b2573f',
+        'سبزپاستیلی' => '#b5dcc0', 'سبز پاستیلی' => '#b5dcc0', 'پسته ای' => '#b9cf86', 'نسکافه ای' => '#a57c5b', 'آبی چرک' => '#7c95a8',
+        'شنی' => '#d8c6a3', 'کره ای' => '#f3e6b4', 'عدسی' => '#c9a46c', 'شکلاتی' => '#5c3a28'];
+    $n = mb_strtolower(trim($name));
+    if (isset($map[$n])) return $map[$n];
+    // Normalise spelling (ي → ی, ZWNJ/dash → space, «قهوهای» → «قهوه ای»), then drop shade words (روشن/تیره/پررنگ/چرک).
+    $n = trim(preg_replace('/\s+/u', ' ', strtr($n, ['ي' => 'ی', 'ك' => 'ک', "\u{200C}" => ' ', '-' => ' ', 'قهوهای' => 'قهوه ای'])));
+    if (isset($map[$n])) return $map[$n];
+    $base = trim(preg_replace('/\s*(پررنگ|کمرنگ|روشن|تیره|چرک)$/u', '', $n));
+    if ($base !== $n && isset($map[$base])) {
+        $hex = $map[$base];
+        $f = preg_match('/(روشن|کمرنگ)$/u', $n) ? 1.35 : (preg_match('/(تیره|پررنگ)$/u', $n) ? 0.7 : 0.85);
+        $c = array_map(fn($h) => (int) max(0, min(255, round(hexdec($h) * $f + ($f > 1 ? 30 : 0)))), str_split(substr($hex, 1), 2));
+        return sprintf('#%02x%02x%02x', ...$c);
+    }
+    return null;
 }
 
 /* ===== Persian / RTL helpers ===== */

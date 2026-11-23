@@ -343,8 +343,8 @@ function kidara_winter_cat_ids(): array
     return $out;
 }
 
-// Shop/category archives: 20 products per page.
-add_filter('loop_shop_per_page', fn() => 20, 20);
+// Shop/category archives: 40 products per page.
+add_filter('loop_shop_per_page', fn() => 40, 20);
 
 // Local attribute labels shown to customers (product page, cart, checkout, orders):
 // 'Color' → رنگ; Tamineto imports sizes as «گزینه ها» → سایز.

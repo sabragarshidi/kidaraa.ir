@@ -8,7 +8,7 @@
 $up = '/wp-content/themes/kidara/assets/img/demo/uploads/';
 $slides = [
     [
-        'eyebrow' => 'لباس نوزاد و کودک',
+        'eyebrow' => 'فروشگاه لباس کودک و بچگانه',
         'line'    => 'راحتیِ کوچولوها،',
         'mark'    => 'آرامشِ خیال شما',
         'text'    => 'لباس‌های نرم و باکیفیت، برای روزهایی پر از شادی و بازی.',
@@ -96,7 +96,7 @@ function kd_hero_lv(array $vars): string
 <section class="kd-hero relative overflow-hidden bg-[#f6f6f6]" data-hero-slider>
     <div class="swiper" dir="rtl">
         <div class="swiper-wrapper">
-            <?php foreach ($slides as $s) : ?>
+            <?php foreach ($slides as $i => $s) : ?>
                 <div class="swiper-slide !h-auto">
                     <div class="relative mx-auto h-[calc(var(--gh)*var(--hu))] w-[calc(var(--gw)*var(--hu))]">
                         <!-- cloud along the bottom edge, centered on the stage -->
@@ -110,7 +110,8 @@ function kd_hero_lv(array $vars): string
                         <!-- text group -->
                         <div class="kd-l kd-txt absolute z-[8] start-[calc(var(--x)*var(--hu))] top-[calc(var(--y)*var(--hu))] h-[calc(var(--h)*var(--hu))] w-[calc(var(--w)*var(--hu))]"
                              style="<?= kd_hero_lv(['x' => [300, 50, 30, 70], 'y' => [148, 136, 65, 452], 'w' => [780, 560, 340, 340], 'h' => [732, 514, 485, 220]]) ?>">
-                            <span class="kd-eyebrow"><?= esc_html($s['eyebrow']) ?></span>
+                            <?php $tag = $i === 0 ? 'h1' : 'span'; // the home page's only H1 (keyword: لباس کودک) ?>
+                            <<?= $tag ?> class="kd-eyebrow m-0 font-normal"><?= esc_html($s['eyebrow']) ?></<?= $tag ?>>
                             <h2 class="kd-title"><?= esc_html($s['line']) ?><br><span class="kd-mark"><?= esc_html($s['mark']) ?></span></h2>
                             <p class="kd-lead"><?= esc_html($s['text']) ?></p>
                             <div class="kd-btns">

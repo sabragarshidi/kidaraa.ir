@@ -70,7 +70,8 @@ function kidara_seo_context(): array
         $p = wc_get_product(get_queried_object_id());
         if ($p) {
             $src  = $p->get_short_description() ?: $p->get_description();
-            $desc = $src ? kidara_seo_clip($src) : kidara_seo_clip($p->get_name() . ' در فروشگاه کیدارا؛ خرید آنلاین با پرداخت امن و ارسال سریع.');
+            $kw   = kidara_seo_kw_name($p->get_name(), kidara_seo_product_genders($p->get_id()));
+            $desc = kidara_seo_clip('خرید ' . $kw . ' از کیدارا. ' . wp_strip_all_tags((string) $src));
             if ($u = wp_get_attachment_image_url($p->get_image_id(), 'woocommerce_single')) $img = $u;
             $type = 'product';
         }
@@ -79,7 +80,7 @@ function kidara_seo_context(): array
         if ($t instanceof WP_Term) {
             $desc = $t->description
                 ? kidara_seo_clip($t->description)
-                : kidara_seo_clip('خرید آنلاین ' . ($t->parent ? '' : 'لباس ') . $t->name . ' از کیدارا؛ لباس کودک با پارچهٔ نرم و باکیفیت، تنوع سایز و رنگ، پرداخت امن و ارسال سریع.');
+                : kidara_seo_clip('خرید آنلاین ' . ($t->taxonomy === 'product_cat' ? kidara_seo_cat_heading($t) : $t->name) . ' از کیدارا؛ لباس کودک با پارچهٔ نرم و باکیفیت، تنوع سایز و رنگ، پرداخت امن و ارسال سریع.');
             $thumb = (int) get_term_meta($t->term_id, 'thumbnail_id', true);
             if ($thumb && ($u = wp_get_attachment_image_url($thumb, 'large'))) $img = $u;
         }
@@ -105,6 +106,79 @@ function kidara_seo_context(): array
     }
     return ['desc' => $desc, 'img' => $img, 'type' => $type];
 }
+
+/* ---------- keyword-rich titles («لباس کودک» / «لباس بچگانه دخترانه و پسرانه») ---------- */
+
+/** Gender of a product category tree: girls → دخترانه, boys → پسرانه, baby → نوزادی, else ''. */
+function kidara_seo_gender_of_term(WP_Term $t): string
+{
+    $root = $t;
+    for ($i = 0; $i < 6 && $root->parent; $i++) {
+        $p = get_term($root->parent, $root->taxonomy);
+        if (!$p || is_wp_error($p)) break;
+        $root = $p;
+    }
+    return ['girls' => 'دخترانه', 'boys' => 'پسرانه', 'baby' => 'نوزادی'][$root->slug] ?? '';
+}
+
+/** Genders of a product (one or several). */
+function kidara_seo_product_genders(int $id): array
+{
+    $g = [];
+    foreach (wc_get_product_terms($id, 'product_cat') as $t) if ($x = kidara_seo_gender_of_term($t)) $g[$x] = true;
+    return array_keys($g);
+}
+
+/** Make sure a name carries «بچگانه» (or کودک/نوزاد) and the gender word. «بلوز شلوار دخترانه» → «بلوز شلوار بچگانه دخترانه». */
+function kidara_seo_kw_name(string $name, array $genders): string
+{
+    $name = trim(preg_replace('/\s+/u', ' ', $name));
+    $has_kid = preg_match('/بچگانه|بچه\s?گانه|بچه|کودک|نوزاد|نوزادی|baby|kids?/iu', $name);
+    $one = count($genders) === 1 ? $genders[0] : '';
+    if ($one === 'نوزادی') {
+        return $has_kid ? $name : $name . ' نوزادی';
+    }
+    if (!$has_kid) {
+        if ($one && mb_strpos($name, $one) !== false) $name = preg_replace('/\s*' . $one . '/u', ' بچگانه ' . $one, $name, 1);
+        elseif (preg_match('/دخترانه|پسرانه/u', $name)) $name = preg_replace('/\s*(دخترانه|پسرانه)/u', ' بچگانه $1', $name, 1);
+        else $name .= ' بچگانه';
+        $name = trim(preg_replace('/\s+/u', ' ', $name));
+    }
+    if ($one && !preg_match('/دخترانه|پسرانه|دخترونه|پسرونه/u', $name)) $name .= ' ' . $one;
+    return $name;
+}
+
+/** Visible H1 for product-category archives (top categories get the full keyword phrase). */
+function kidara_seo_cat_heading(WP_Term $t): string
+{
+    $top = ['girls' => 'لباس بچگانه دخترانه', 'boys' => 'لباس بچگانه پسرانه', 'baby' => 'لباس نوزادی'];
+    if (!$t->parent && isset($top[$t->slug])) return $top[$t->slug];
+    $g = kidara_seo_gender_of_term($t);
+    return $t->parent ? kidara_seo_kw_name($t->name, $g ? [$g] : []) : $t->name;
+}
+
+add_filter('pre_get_document_title', function ($title) {
+    $brand = 'کیدارا';
+    $page = max(1, (int) get_query_var('paged'));
+    $suffix = $page > 1 ? ' – صفحه ' . $page : '';
+    if (is_front_page()) return 'کیدارا | فروشگاه لباس کودک و لباس بچگانه دخترانه و پسرانه';
+    if (function_exists('is_shop') && is_shop()) return 'خرید لباس کودک و لباس بچگانه' . $suffix . ' | ' . $brand;
+    if (function_exists('is_product') && is_product()) {
+        $id = get_queried_object_id();
+        return kidara_seo_kw_name(get_the_title($id), kidara_seo_product_genders($id)) . ' | ' . $brand;
+    }
+    if (is_product_category()) {
+        $t = get_queried_object();
+        $top = ['girls' => 'لباس بچگانه دخترانه | خرید لباس کودک دخترانه', 'boys' => 'لباس بچگانه پسرانه | خرید لباس کودک پسرانه', 'baby' => 'لباس نوزادی و سرهمی نوزاد | خرید لباس کودک'];
+        if ($t instanceof WP_Term) return (!$t->parent && isset($top[$t->slug]) ? $top[$t->slug] : kidara_seo_cat_heading($t)) . $suffix . ' – ' . $brand;
+    }
+    if (is_tax('product_tag')) {
+        $t = get_queried_object();
+        if ($t instanceof WP_Term && $t->slug === 'autumn-winter') return 'لباس پاییزی و زمستانی بچگانه دخترانه و پسرانه' . $suffix . ' | ' . $brand;
+        if ($t instanceof WP_Term) return kidara_seo_kw_name($t->name, []) . $suffix . ' | ' . $brand;
+    }
+    return $title;
+}, 20);
 
 /* ---------- robots ---------- */
 add_filter('wp_robots', function (array $r) {

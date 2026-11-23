@@ -6,7 +6,7 @@
  * - New products are created with status kidara_pm_new_status (default draft) so they are reviewed before going live.
  * - After the first import only prices, stock and new variations are synced; title/description/categories/status
  *   edited in wp-admin are kept.
- * - Runs in short batches on WP-cron (host has no shell); a full pass restarts every 12 hours.
+ * - Runs in short batches on WP-cron (host has no shell); a full pass restarts every 3 hours (server cron hits wp-cron every 5 min).
  *   Products that disappear from the supplier's in-stock list are marked out of stock.
  * - Manual: Tools → «پارسا مد», or `wp eval 'kidara_pm_run(300);'`.
  */
@@ -340,7 +340,7 @@ function kidara_pm_run(int $seconds = 20): array
     $stats = ['new' => 0, 'updated' => 0, 'skip' => 0, 'error' => 0];
 
     if (!is_array($queue) || !$queue) {
-        if (time() - (int) kidara_pm_opt('last_full', 0) < 12 * HOUR_IN_SECONDS && !kidara_pm_opt('force', false)) {
+        if (time() - (int) kidara_pm_opt('last_full', 0) < 3 * HOUR_IN_SECONDS && !kidara_pm_opt('force', false)) {
             delete_transient('kidara_pm_lock');
             return ['idle' => true];
         }
@@ -378,7 +378,7 @@ add_action('init', function () {
     if (!wp_next_scheduled('kidara_pm_cron')) wp_schedule_event(time() + 60, 'kidara_5min', 'kidara_pm_cron');
 });
 add_action('kidara_pm_cron', function () {
-    if (function_exists('wc_get_product')) kidara_pm_run(20);
+    if (function_exists('wc_get_product')) kidara_pm_run(40);
 });
 
 // Admin: Tools → پارسا مد (status, markup, run now).
@@ -423,7 +423,7 @@ function kidara_pm_admin(): void
                     <option value="draft" <?php selected(kidara_pm_opt('new_status', 'draft'), 'draft'); ?>>پیش‌نویس (اول بررسی کنم)</option>
                     <option value="publish" <?php selected(kidara_pm_opt('new_status', 'draft'), 'publish'); ?>>منتشر شود</option>
                 </select></td></tr>
-                <tr><th>همگام‌سازی خودکار</th><td><label><input type="checkbox" name="enabled" value="1" <?php checked(kidara_pm_opt('enabled', true)); ?>> فعال (هر ۱۲ ساعت قیمت و موجودی)</label></td></tr>
+                <tr><th>همگام‌سازی خودکار</th><td><label><input type="checkbox" name="enabled" value="1" <?php checked(kidara_pm_opt('enabled', true)); ?>> فعال (هر ۳ ساعت قیمت و موجودی)</label></td></tr>
             </table>
             <p><button class="button button-primary" name="save" value="1">ذخیره</button>
                <button class="button" name="full" value="1">همگام‌سازی همین حالا</button></p>

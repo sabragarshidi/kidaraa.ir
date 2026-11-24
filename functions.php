@@ -10,6 +10,7 @@ require_once get_template_directory() . '/inc/seo.php';
 require_once get_template_directory() . '/inc/variation-repair.php';
 require_once get_template_directory() . '/inc/parsamod.php';
 if (is_file(get_template_directory() . '/inc/price-guard.php')) require_once get_template_directory() . '/inc/price-guard.php';
+if (is_file(get_template_directory() . '/inc/visit-stats.php')) require_once get_template_directory() . '/inc/visit-stats.php';
 
 add_action('after_setup_theme', function () {
     add_theme_support('title-tag');

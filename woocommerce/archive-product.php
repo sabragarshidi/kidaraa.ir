@@ -54,6 +54,15 @@ $after = ob_get_clean();
                     <a href="<?= esc_url(get_permalink(wc_get_page_id('shop'))) ?>" class="inline-block rounded-btn bg-accent px-7.5 py-3 font-bold text-white hover:bg-accent-dark">بازگشت به فروشگاه</a>
                 </div>
             <?php endif; ?>
+
+            <?php
+            $kd_intro = (is_product_taxonomy() && !is_paged()) ? term_description() : '';
+            if ($kd_intro) : ?>
+                <section class="kd-cat-intro" aria-labelledby="kd-cat-intro-h">
+                    <h2 id="kd-cat-intro-h">دربارهٔ <?= esc_html($h1) ?></h2>
+                    <?= wp_kses_post($kd_intro) ?>
+                </section>
+            <?php endif; ?>
         </div>
     </div>
 </main>

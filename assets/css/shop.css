@@ -62,3 +62,7 @@
   .kd-shop-grid[data-cols="list"] .products-entry>.kd-card-info span.block{font-size:16px}
   .kd-shop-grid[data-cols="list"] .products-entry>.kd-card-info del{display:inline !important;margin-inline-end:6px}
 }
+.kd-cat-intro{margin-top:48px;padding-top:32px;border-top:1px solid var(--color-border,#eee);max-width:820px;color:var(--color-body,#555);font-size:15px;line-height:2}
+.kd-cat-intro h2{font-size:18px;font-weight:700;color:var(--color-heading);margin:0 0 12px}
+.kd-cat-intro p{margin:0 0 12px}
+.kd-cat-intro a{color:var(--color-accent-dark,inherit);text-decoration:underline;text-underline-offset:3px}

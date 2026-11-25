@@ -27,9 +27,16 @@ $kd_demo_menu = [
 ];
 
 /** Static demo menu, same markup as wp_nav_menu output. */
-$kd_fallback = function (array $args) use ($kd_demo_menu) {
+$kd_fallback = function (array $args) use ($kd_demo_menu, $kd_shop) {
+    $mobile = !empty($args['kd_mobile']);
     $out = '<ul class="' . esc_attr($args['menu_class']) . '">';
     foreach ($kd_demo_menu as $i => [$label, $url, $subs]) {
+        // «فروشگاه»: mega panel on desktop, collapsible category rows in the off-canvas.
+        if ($i === 1 && function_exists('kidara_mega_data') && kidara_mega_data()['cols']) {
+            if ($mobile) { $out .= kidara_mega_mobile(); continue; }
+            $out .= '<li class="menu-item menu-item-has-children kd-has-mega"><a href="' . esc_url($url) . '">' . esc_html($label) . kidara_icon('chevron-down', 'kd-mega-chev') . '</a>' . kidara_mega_desktop($kd_shop) . '</li>';
+            continue;
+        }
         $cls = 'menu-item' . ($subs ? ' menu-item-has-children' : '') . ($i === 0 && is_front_page() ? ' current-menu-item' : '');
         $out .= '<li class="' . $cls . '"><a href="' . esc_url($url) . '">' . esc_html($label) . '</a>';
         if ($subs) {
@@ -90,13 +97,24 @@ $kd_sticky = 'group-[.is-sticky]/h:fixed group-[.is-sticky]/h:top-0 group-[.is-s
 		<div id="kd-cats" class="fixed inset-0 z-[99] invisible min-[1200px]:hidden [&.is-open]:visible" aria-hidden="true">
 			<div class="absolute inset-0 bg-black/30 opacity-0 transition-opacity duration-200 [#kd-cats.is-open_&]:opacity-100" data-kd-cats-close></div>
 			<div class="absolute inset-x-3 bottom-16 translate-y-3 rounded-2xl bg-white p-4 opacity-0 shadow-[0_8px_30px_rgba(0,0,0,0.12)] transition-all duration-200 [#kd-cats.is-open_&]:translate-y-0 [#kd-cats.is-open_&]:opacity-100">
-				<div class="mb-2 text-sm text-muted">دسته‌بندی‌ها</div>
-				<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-					<li><a href="<?php echo esc_url($kd_shop); ?>" class="inline-block rounded-full border border-border px-4 py-1.5 text-sm text-heading">همه</a></li>
-					<?php foreach ($kd_cat_sub as $kd_c) : ?>
-						<li><a href="<?php echo esc_url($kd_c[1]); ?>" class="inline-block rounded-full border border-border px-4 py-1.5 text-sm text-heading"><?php echo esc_html($kd_c[0]); ?></a></li>
-					<?php endforeach; ?>
-				</ul>
+				<div class="mb-3 flex items-center justify-between text-sm"><span class="text-muted">دسته‌بندی‌ها</span><a href="<?php echo esc_url($kd_shop); ?>" class="text-accent-dark">همهٔ محصولات</a></div>
+				<?php $kd_mcols = function_exists('kidara_mega_data') ? kidara_mega_data()['cols'] : []; ?>
+				<?php if ($kd_mcols) : ?>
+					<ul class="m-0 grid list-none grid-cols-3 gap-3 p-0">
+						<?php foreach ($kd_mcols as $kd_c) : ?>
+							<li><a href="<?php echo esc_url($kd_c['url']); ?>" class="block text-center text-sm text-heading">
+								<span class="mx-auto mb-1.5 block aspect-square w-full max-w-[84px] overflow-hidden rounded-full bg-bg-light"><?php if ($kd_c['img']) : ?><img src="<?php echo esc_url($kd_c['img']); ?>" alt="" class="block h-full w-full object-cover" loading="lazy"><?php endif; ?></span>
+								<?php echo esc_html($kd_c['name']); ?>
+							</a></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php else : ?>
+					<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+						<?php foreach ($kd_cat_sub as $kd_c) : ?>
+							<li><a href="<?php echo esc_url($kd_c[1]); ?>" class="inline-block rounded-full border border-border px-4 py-1.5 text-sm text-heading"><?php echo esc_html($kd_c[0]); ?></a></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
 			</div>
 		</div>
 	</div>
@@ -146,6 +164,7 @@ $kd_sticky = 'group-[.is-sticky]/h:fixed group-[.is-sticky]/h:top-0 group-[.is-s
 				'container'      => false,
 				'menu_class'     => $kd_nav_mobile,
 				'fallback_cb'    => $kd_fallback,
+				'kd_mobile'      => true,
 			]);
 			?>
 		</nav>

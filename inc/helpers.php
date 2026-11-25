@@ -308,13 +308,14 @@ function kidara_home_products(int $limit, array $args = [], int $skip = 0): arra
         $groups[$key][] = $p; // each group keeps newest-first order
     }
     $mixed = [];
-    while ($groups && count($mixed) < $want) {
+    while ($groups) {
         foreach ($groups as $k => &$g) {
             $mixed[] = array_shift($g);
             if (!$g) unset($groups[$k]);
         }
         unset($g);
     }
+    if (function_exists('kidara_stock_last')) $mixed = kidara_stock_last($mixed); // out-of-stock at the end
     $out = array_slice($mixed, $skip, $limit);
     // Not enough products left after skipping → wrap around instead of an empty section.
     return count($out) < $limit && $skip ? array_slice($mixed, 0, $limit) : $out;

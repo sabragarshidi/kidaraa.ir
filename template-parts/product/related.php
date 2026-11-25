@@ -2,9 +2,10 @@
 /** Related + recently viewed product sliders (product-card via kidara_card_args). Args: product */
 $product = $args['product'];
 
-$related = array_filter(array_map('wc_get_product', wc_get_related_products($product->get_id(), 8)), function ($p) {
+$related = array_filter(array_map('wc_get_product', wc_get_related_products($product->get_id(), 16)), function ($p) {
     return $p && $p->is_visible();
 });
+$related = array_slice(function_exists('kidara_stock_last') ? kidara_stock_last($related) : $related, 0, 8); // in-stock first
 $recent_ids = isset($_COOKIE['woocommerce_recently_viewed']) ? array_reverse(array_filter(array_map('absint', explode('|', wp_unslash($_COOKIE['woocommerce_recently_viewed']))))) : [];
 if (!in_array($product->get_id(), $recent_ids, true)) array_unshift($recent_ids, $product->get_id());
 $recent = array_filter(array_map('wc_get_product', array_slice($recent_ids, 0, 8)), function ($p) {

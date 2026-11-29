@@ -18,7 +18,7 @@ if ($a['crumbs'] === null) {
     $a['crumbs'] = [['label' => 'خانه', 'url' => home_url('/')], ['label' => $a['title']]];
 }
 ?>
-<div class="mt-18 min-[1200px]:mt-29.5 mb-22.5 relative bg-cover bg-center bg-no-repeat pt-10 pb-10 text-center text-lg md:pt-17.5 md:pb-18.75"
+<div class="kd-page-title mt-18 min-[1200px]:mt-29.5 mb-22.5 relative bg-cover bg-center bg-no-repeat pt-10 pb-10 text-center text-lg md:pt-17.5 md:pb-18.75"
      style="background-image:url('<?= esc_url($a['bg']) ?>')">
     <div class="container">
         <div class="relative inline-flex items-center">

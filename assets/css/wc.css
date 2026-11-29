@@ -223,3 +223,28 @@
 .kd-wc .wc-proceed-to-checkout .kd-update-proxy { background:#fff; color:var(--color-accent-dark)!important; border:1px solid var(--color-accent); cursor:pointer; }
 .kd-wc .wc-proceed-to-checkout .kd-update-proxy:hover { background:var(--color-accent); color:#fff!important; }
 @media (max-width: 1199px) { body.woocommerce-cart, body.woocommerce-checkout { padding-bottom: 76px; } }
+
+/* ---- Mobile cart/checkout: focused flow (no footer, slim title, sticky checkout bar) ---- */
+.kd-pc-total { display:none; }
+@media (max-width: 767px) {
+  body.woocommerce-cart #bwp-footer, body.woocommerce-checkout #bwp-footer { display:none; }
+  body.woocommerce-cart .kd-page-title, body.woocommerce-checkout .kd-page-title { background-image:none!important; margin-bottom:16px; padding:16px 0 4px; border-bottom:1px solid var(--color-border); }
+  body.woocommerce-cart .kd-page-title h1, body.woocommerce-checkout .kd-page-title h1 { font-size:22px; }
+  body.woocommerce-cart main.container, body.woocommerce-checkout main.container { padding-bottom:24px; }
+  /* cart item card: photo beside name, tighter rows */
+  .kd-wc table.woocommerce-cart-form__contents tr.cart_item { padding:6px 16px; margin-bottom:12px; }
+  .kd-wc table.woocommerce-cart-form__contents td { padding:9px 0; font-size:14px; }
+  .kd-wc table.woocommerce-cart-form__contents td.product-thumbnail img { width:72px; }
+  .kd-wc .woocommerce-cart-form { margin-bottom:16px; }
+  .kd-wc .cart_totals { padding:18px 16px; }
+  .kd-wc .cart_totals h2 { font-size:18px; margin:0 0 4px; }
+  /* sticky checkout bar above the bottom tab bar: button right, total left */
+  body.woocommerce-cart { padding-bottom:140px; }
+  .kd-wc .cart_totals .wc-proceed-to-checkout { position:fixed; inset-inline:0; bottom:50px; z-index:99; flex-direction:row; align-items:center; gap:12px; margin:0; padding:8px 12px; background:#fff; border-top:1px solid var(--color-border); box-shadow:0 -4px 14px rgba(0,0,0,.06); }
+  .kd-wc .cart_totals .wc-proceed-to-checkout .kd-update-proxy { display:none; }
+  .kd-wc .cart_totals .wc-proceed-to-checkout .checkout-button { order:-1; flex:1; min-width:0; height:46px; padding:0 12px; display:flex; align-items:center; justify-content:center; font-size:14px; border-radius:12px; }
+  .kd-pc-total { display:flex; flex-direction:column; align-items:flex-end; line-height:1.4; flex-shrink:0; }
+  .kd-pc-total span { font-size:11px; color:var(--color-muted); }
+  .kd-pc-total strong, .kd-pc-total .amount { font-size:15px; font-weight:700; color:var(--color-heading)!important; }
+  .kd-pc-total .woocommerce-Price-currencySymbol { font-size:11px; font-weight:400; margin-inline-start:3px; }
+}

@@ -275,6 +275,12 @@ add_action('woocommerce_proceed_to_checkout', function () {
     echo '<button type="button" class="button kd-update-proxy" data-kd-update-cart>به‌روزرسانی سبد</button>';
 }, 5);
 
+// Mobile sticky checkout bar shows the order total beside the button (lives inside .cart_totals → refreshed by WC AJAX).
+add_action('woocommerce_proceed_to_checkout', function () {
+    if (!function_exists('WC') || !WC()->cart) return;
+    echo '<div class="kd-pc-total"><span>مبلغ قابل پرداخت</span><strong>' . wp_kses_post(WC()->cart->get_total()) . '</strong></div>';
+}, 6);
+
 /**
  * Live products for homepage sections: a mix across categories (round-robin over each
  * product's own category, newest first inside each), so one big category can't fill a section.

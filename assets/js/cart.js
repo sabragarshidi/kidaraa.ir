@@ -15,3 +15,19 @@ if (window.jQuery) {
     jQuery(document.body).trigger('wc_fragment_refresh');
   });
 }
+
+// Mobile: the update button is hidden, so quantity changes apply on their own (debounced).
+(function () {
+  var t;
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches('.woocommerce-cart-form input.qty') || window.innerWidth > 767) return;
+    clearTimeout(t);
+    t = setTimeout(function () {
+      var real = document.querySelector('.woocommerce-cart-form [name="update_cart"]');
+      if (!real) return;
+      real.disabled = false;
+      real.removeAttribute('aria-disabled');
+      real.click();
+    }, 600);
+  });
+})();

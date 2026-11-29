@@ -11,7 +11,7 @@ function kidara_repair_variation_attrs(int $product_id): bool
 {
     global $wpdb;
     if (get_post_type($product_id) !== 'product') return false;
-    if (get_post_meta($product_id, '_pm_id', true)) return false;   // Parsa Mod import manages its own attributes
+    if (get_post_meta($product_id, '_pm_id', true) || get_post_meta($product_id, '_nh_id', true)) return false;   // dropship imports (inc/dropship.php) manage their own attributes
     $children = $wpdb->get_col($wpdb->prepare(
         "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'product_variation' AND post_status IN ('publish','private')", $product_id));
     if (!$children) return false;

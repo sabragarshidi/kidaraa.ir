@@ -1,0 +1,698 @@
+<?php
+/**
+ * Dropship import from supplier WooCommerce stores (Store API — public, no auth).
+ * Suppliers: Parsa Mod (parsamod.com) and Nahal (nahalbabyshop.com, autumn/winter + Yalda only).
+ *
+ * - Pulls in-stock clothing, price = supplier price + markup (default 25%), rounded up to 1,000 toman.
+ * - New products get the supplier's new_status (default draft) so they are reviewed before going live.
+ * - After the first import only prices, stock and new variations are synced; title/description/categories/status
+ *   edited in wp-admin are kept.
+ * - Short WP-cron batches per supplier (own hook, lock, queue); a full pass restarts every 3 hours.
+ *   Products that disappear from that supplier's in-stock list are marked out of stock.
+ * - Everything is namespaced per supplier: meta {meta}_id/_vid/_hidden/_src/_url/_synced, option {opt}, {opt}_queue,
+ *   transients {opt}_lock/{opt}_cats, cron {opt}_cron. Parsa Mod keeps its original _pm_* / kidara_pm keys.
+ * - The source is admin-only: products list column + filter, product edit box, order line items, orders list column.
+ * - Manual: Tools → «پارسا مد» / «نهال», or `wp eval 'kidara_ds_run("nh", 300);'`.
+ */
+if (!defined('ABSPATH')) exit;
+
+function kidara_suppliers(): array
+{
+    return [
+        'pm' => [
+            'name'       => 'پارسا مد',
+            'host'       => 'https://parsamod.com',
+            'opt'        => 'kidara_pm',
+            'meta'       => '_pm',
+            'admin'      => 'kidara-pm',
+            // Queue = in-stock products in these categories. 32/30 girls winter/summer, 1678 girls trousers; 33/29 boys.
+            'queue_cats' => [32, 30, 1678, 33, 29],
+            'gender'     => [32 => 'girls', 30 => 'girls', 1678 => 'girls', 33 => 'boys', 29 => 'boys'],
+            'leaf_roots' => [32, 30, 1678, 33, 29],
+            'deepest'    => false,
+            'skip'       => [881, 1649, 1663, 1672, 1718, 1656],   // accessories, bags
+            'winter_cats'=> [20, 32, 33],
+            'all_winter' => false,
+            'tag_cats'   => [],
+            'max_images' => 8,
+        ],
+        'nh' => [
+            'name'       => 'نهال',
+            'host'       => 'https://nahalbabyshop.com',
+            'opt'        => 'kidara_nh',
+            'meta'       => '_nh',
+            'admin'      => 'kidara-nh',
+            // 287 پوشاک پاییز-زمستانه, 868/883 boys/girls autumn-winter collections, 304 لباس شب یلدا.
+            'queue_cats' => [287, 868, 883, 304],
+            'gender'     => [883 => 'girls', 884 => 'girls', 274 => 'girls', 868 => 'boys', 876 => 'boys', 289 => 'boys'],
+            'leaf_roots' => [883, 868],
+            'deepest'    => true,
+            // shoes, bags, accessories, glasses, socks/underwear
+            'skip'       => [453, 454, 522, 515, 676, 735, 732, 737, 745, 277, 623, 621, 512, 535, 636, 748],
+            'winter_cats'=> [],
+            'all_winter' => true,
+            'tag_cats'   => [304 => ['yalda', 'یلدا']],
+            'max_images' => 4,
+        ],
+    ];
+}
+function kidara_supplier(string $s): array { return kidara_suppliers()[$s]; }
+
+function kidara_ds_opt(string $s, string $k, $def = null)
+{
+    $o = get_option(kidara_supplier($s)['opt'], []);
+    return is_array($o) && array_key_exists($k, $o) ? $o[$k] : $def;
+}
+function kidara_ds_set(string $s, array $kv): void
+{
+    $key = kidara_supplier($s)['opt'];
+    $o = get_option($key, []);
+    update_option($key, array_merge(is_array($o) ? $o : [], $kv), false);
+}
+function kidara_ds_api(string $s): string { return kidara_supplier($s)['host'] . '/wp-json/wc/store/v1/products'; }
+
+function kidara_ds_get(string $url)
+{
+    for ($try = 0; $try < 3; $try++) {                     // supplier APIs are slow / flaky: retry before giving up
+        if ($try) sleep(2 * $try);
+        $r = wp_remote_get($url, ['timeout' => 40, 'user-agent' => 'Mozilla/5.0 (KidaraSync; +https://kidaraa.ir)']);
+        if (is_wp_error($r) || wp_remote_retrieve_response_code($r) !== 200) continue;
+        $d = json_decode(wp_remote_retrieve_body($r), true);
+        if (is_array($d)) return $d;
+    }
+    return null;
+}
+
+function kidara_ds_price(string $s, $v): int
+{
+    $v = (int) $v;
+    if ($v <= 0) return 0;
+    $m = (float) kidara_ds_opt($s, 'markup', 25);
+    return (int) (ceil($v * (1 + $m / 100) / 1000) * 1000);
+}
+
+/** Supplier product ids that are in stock in the queue categories, clothes only. */
+function kidara_ds_build_queue(string $s): array
+{
+    $c = kidara_supplier($s);
+    $ids = [];
+    foreach ($c['queue_cats'] as $cat) {
+        for ($page = 1; $page < 50; $page++) {
+            $d = kidara_ds_get(kidara_ds_api($s) . "?category=$cat&stock_status=instock&per_page=100&page=$page");
+            if ($d === null) return [];                     // supplier unreachable: don't treat as "all sold out"
+            foreach ($d as $p) {
+                $cats = array_map(fn($x) => (int) $x['id'], $p['categories'] ?? []);
+                if (array_intersect($cats, $c['skip'])) continue;
+                $ids[(int) $p['id']] = true;
+            }
+            if (count($d) < 100) break;
+        }
+    }
+    return array_keys($ids);
+}
+
+/** Supplier category tree id → [parent, name], all pages, cached a day. */
+function kidara_ds_cat_tree(string $s): array
+{
+    $tk = kidara_supplier($s)['opt'] . '_cats';
+    $all = get_transient($tk);
+    if (is_array($all) && $all) return $all;
+    $all = [];
+    for ($page = 1; $page < 20; $page++) {
+        $d = kidara_ds_get(kidara_supplier($s)['host'] . "/wp-json/wc/store/v1/products/categories?per_page=100&page=$page");
+        if (!$d) break;
+        foreach ($d as $x) $all[(int) $x['id']] = ['parent' => (int) $x['parent'], 'name' => html_entity_decode($x['name'])];
+        if (count($d) < 100) break;
+    }
+    if ($all) set_transient($tk, $all, DAY_IN_SECONDS);
+    return $all;
+}
+
+/** Find or create the Kidara sub-category «$name» under girls/boys. */
+function kidara_ds_cat(string $gender, string $name): int
+{
+    $parent = get_term_by('slug', $gender, 'product_cat');
+    if (!$parent) return 0;
+    $name = trim(preg_replace('/\s+/u', ' ', $name));
+    foreach (get_terms(['taxonomy' => 'product_cat', 'parent' => $parent->term_id, 'hide_empty' => false]) as $t) {
+        if (trim($t->name) === $name) return (int) $t->term_id;
+    }
+    $t = wp_insert_term($name, 'product_cat', ['parent' => $parent->term_id]);
+    return is_wp_error($t) ? (int) ($t->get_error_data('term_exists') ?: 0) : (int) $t['term_id'];
+}
+
+/** «ست راحتی و منزلی پاییزه و زمستانه دخترانه» → «ست راحتی و منزلی». */
+function kidara_ds_short_cat(string $name): string
+{
+    $n = preg_replace('/\s*(پاییزه و زمستانه|پاییز و زمستانه|پاییزه|زمستانه)\s*/u', ' ', $name);
+    $n = trim(preg_replace('/\s*(دخترانه|پسرانه)\s*$/u', '', $n));
+    $n = trim(preg_replace('/\s+/u', ' ', $n));
+    return $n !== '' ? $n : $name;
+}
+
+/** Walk up from $id; return the first ancestor-or-self that is in $roots, else 0. */
+function kidara_ds_root(array $all, int $id, array $roots): int
+{
+    for ($i = 0; $i < 8 && $id; $i++) {
+        if (in_array($id, $roots, true)) return $id;
+        $id = $all[$id]['parent'] ?? 0;
+    }
+    return 0;
+}
+
+/** Supplier categories → Kidara category ids. Empty = no gender found (product is skipped). */
+function kidara_ds_map_cats(string $s, array $p): array
+{
+    $c = kidara_supplier($s);
+    $all = kidara_ds_cat_tree($s);
+    $ids = array_map(fn($x) => (int) $x['id'], $p['categories'] ?? []);
+    $groots = array_keys($c['gender']);
+
+    if (!$c['deepest']) {                                   // Parsa Mod: every category under a gender root
+        $out = [];
+        foreach ($ids as $id) {
+            $root = kidara_ds_root($all, $id, $groots);
+            if (!$root) continue;
+            $gender = $c['gender'][$root];
+            if ($id === $root) { $g = get_term_by('slug', $gender, 'product_cat'); if ($g) $out[$g->term_id] = true; continue; }
+            $cid = kidara_ds_cat($gender, $all[$id]['name'] ?? '');
+            if ($cid) $out[$cid] = true;
+        }
+        return array_keys($out);
+    }
+
+    // Genders from any category; fallback: the product name.
+    $genders = [];
+    foreach ($ids as $id) { $r = kidara_ds_root($all, $id, $groots); if ($r) $genders[$c['gender'][$r]] = true; }
+    if (!$genders) {
+        $nm = html_entity_decode($p['name'] ?? '');
+        if (preg_match('/دخترانه/u', $nm)) $genders['girls'] = true;
+        if (preg_match('/پسرانه/u', $nm)) $genders['boys'] = true;
+    }
+    if (!$genders) return [];
+    // Leaves: deepest categories inside the collection roots (not an ancestor of another of the product's categories).
+    $in = array_values(array_filter($ids, fn($id) => !in_array($id, $c['leaf_roots'], true) && kidara_ds_root($all, $id, $c['leaf_roots'])));
+    $leaves = array_filter($in, function ($id) use ($in, $all) {
+        foreach ($in as $o) {
+            if ($o === $id) continue;
+            for ($x = $all[$o]['parent'] ?? 0, $i = 0; $x && $i < 8; $x = $all[$x]['parent'] ?? 0, $i++) if ($x === $id) return false;
+        }
+        return true;
+    });
+    $out = [];
+    foreach ($leaves as $id) {
+        $gender = $c['gender'][kidara_ds_root($all, $id, $c['leaf_roots'])] ?? '';
+        if (!$gender || !isset($genders[$gender])) continue;
+        $cid = kidara_ds_cat($gender, kidara_ds_short_cat($all[$id]['name'] ?? ''));
+        if ($cid) $out[$cid] = true;
+    }
+    foreach (array_keys($genders) as $gender) {             // gender only when no leaf landed there
+        $g = get_term_by('slug', $gender, 'product_cat');
+        if (!$g) continue;
+        $has = false;
+        foreach (array_keys($out) as $cid) if ((int) wp_get_term_taxonomy_parent_id($cid, 'product_cat') === (int) $g->term_id) $has = true;
+        if (!$has) $out[$g->term_id] = true;
+    }
+    return array_keys($out);
+}
+
+/** Sideload a supplier image once (deduped by source URL), saved under a neutral file name. */
+function kidara_ds_attach(string $s, string $src, int $post_id): int
+{
+    global $wpdb;
+    $mk = kidara_supplier($s)['meta'] . '_src';
+    $src = esc_url_raw($src);
+    $id = (int) $wpdb->get_var($wpdb->prepare("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key=%s AND meta_value=%s LIMIT 1", $mk, $src));
+    if ($id) return $id;
+    require_once ABSPATH . 'wp-admin/includes/media.php';
+    require_once ABSPATH . 'wp-admin/includes/file.php';
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    $tmp = download_url($src, 30);
+    if (is_wp_error($tmp)) return 0;
+    $ext = strtolower(pathinfo(parse_url($src, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)) ?: 'jpg';
+    $file = ['name' => 'kidara-' . $post_id . '-' . substr(md5($src), 0, 8) . '.' . $ext, 'tmp_name' => $tmp];
+    $id = media_handle_sideload($file, $post_id);
+    if (is_wp_error($id)) { @unlink($tmp); return 0; }
+    update_post_meta($id, $mk, $src);
+    return (int) $id;
+}
+
+function kidara_ds_clean_desc(string $html): string
+{
+    $html = preg_replace_callback('#<pre[^>]*>(.*?)</pre>#su', fn($m) => wpautop(trim($m[1])), $html);
+    $html = preg_replace('#<a\b[^>]*>(.*?)</a>#su', '$1', $html);          // no links back to the supplier
+    return wp_kses_post(trim($html));
+}
+
+/** "سایز: 55, رنگ: کالباسی" → ['سایز' => '55', 'رنگ' => 'کالباسی'] */
+function kidara_ds_parse_variation($v): array
+{
+    $out = [];
+    if (is_array($v)) {
+        foreach ($v as $a) $out[trim($a['attribute'] ?? $a['name'] ?? '')] = trim($a['value'] ?? '');
+    } else {
+        foreach (preg_split('/,\s*(?=[^,:]+:)/u', (string) $v) as $part) {
+            [$k, $val] = array_pad(explode(':', $part, 2), 2, '');
+            if (trim($k) !== '') $out[trim($k)] = trim($val);
+        }
+    }
+    return array_filter($out, fn($x) => $x !== '');
+}
+
+/** Import or update one supplier product. Returns 'new'|'updated'|'skip'|'error'. */
+function kidara_ds_sync_product(string $s, int $sid): string
+{
+    global $wpdb;
+    $c = kidara_supplier($s);
+    $M = $c['meta'];
+    $p = kidara_ds_get(kidara_ds_api($s) . '/' . $sid);
+    if (!$p || empty($p['id'])) return 'error';
+    $cats = array_map(fn($x) => (int) $x['id'], $p['categories'] ?? []);
+    if (array_intersect($cats, $c['skip'])) return 'skip';
+
+    $vars = [];
+    if (($p['type'] ?? '') === 'variable') {
+        $vars = kidara_ds_get(kidara_ds_api($s) . "?type=variation&parent=$sid&per_page=100") ?: [];
+    }
+
+    $local = (int) $wpdb->get_var($wpdb->prepare(
+        "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+         WHERE pm.meta_key = %s AND pm.meta_value = %s AND p.post_type = 'product' AND p.post_status <> 'trash' LIMIT 1", $M . '_id', (string) $sid));
+    $is_new = !$local;
+
+    if ($vars) {
+        $product = $is_new ? new WC_Product_Variable() : wc_get_product($local);
+        if (!$product || !$product->is_type('variable')) return 'error';
+    } else {
+        $product = $is_new ? new WC_Product_Simple() : wc_get_product($local);
+        if (!$product) return 'error';
+    }
+
+    if ($is_new) {
+        $cat_ids = kidara_ds_map_cats($s, $p);
+        if (!$cat_ids) return 'skip';                       // no girls/boys home for it
+        if ($vars && !array_filter($vars, fn($v) => !empty($v['is_in_stock']))) return 'skip';
+        $product->set_name(html_entity_decode($p['name']));
+        $product->set_status(kidara_ds_opt($s, 'new_status', 'draft'));
+        $product->set_description(kidara_ds_clean_desc((string) ($p['description'] ?? '')));
+        $product->set_short_description('');
+        $product->set_category_ids($cat_ids);
+        $product->update_meta_data($M . '_id', (string) $sid);
+        $product->update_meta_data($M . '_url', esc_url_raw($p['permalink'] ?? ''));
+        $product->save();
+        $img = [];
+        foreach (array_slice($p['images'] ?? [], 0, $c['max_images']) as $im) {
+            $aid = kidara_ds_attach($s, $im['src'], $product->get_id());
+            if ($aid) $img[] = $aid;
+        }
+        if ($img) {
+            $product->set_image_id(array_shift($img));
+            $product->set_gallery_image_ids($img);
+        }
+    }
+    $product->update_meta_data($M . '_synced', time());
+    // Home «پاییز و زمستان» section reads the autumn-winter tag.
+    if ($c['all_winter'] || array_intersect($cats, $c['winter_cats'])) {
+        if (!term_exists('autumn-winter', 'product_tag')) wp_insert_term('پاییز و زمستان', 'product_tag', ['slug' => 'autumn-winter']);
+        wp_set_object_terms($product->get_id(), 'autumn-winter', 'product_tag', true);
+    }
+    foreach ($c['tag_cats'] as $tc => [$slug, $label]) {
+        if (!in_array($tc, $cats, true)) continue;
+        if (!term_exists($slug, 'product_tag')) wp_insert_term($label, 'product_tag', ['slug' => $slug]);
+        wp_set_object_terms($product->get_id(), $slug, 'product_tag', true);
+    }
+
+    if (!$vars) {
+        $reg = kidara_ds_price($s, $p['prices']['regular_price'] ?? 0);
+        $sale = kidara_ds_price($s, $p['prices']['sale_price'] ?? 0);
+        $product->set_regular_price((string) $reg);
+        $product->set_sale_price($sale && $sale < $reg ? (string) $sale : '');
+        $product->set_stock_status(!empty($p['is_in_stock']) && $reg ? 'instock' : 'outofstock');
+        $product->save();
+        kidara_ds_visibility($s, $product);
+        return $is_new ? 'new' : 'updated';
+    }
+
+    // Attributes (local, non-taxonomy) from all variations, keeping the supplier's order.
+    $parsed = [];
+    $opts = [];
+    foreach ($vars as $v) {
+        $a = kidara_ds_parse_variation($v['variation'] ?? '');
+        $parsed[(int) $v['id']] = $a;
+        if (empty($v['is_in_stock'])) continue;             // sold-out sizes/colours are not offered
+        foreach ($a as $k => $val) $opts[$k][$val] = true;
+    }
+    if (!$opts) {                                           // nothing left to sell
+        if (!$is_new) { $product->set_stock_status('outofstock'); $product->save(); kidara_ds_visibility($s, $product); }
+        else wp_delete_post($product->get_id(), true);
+        return $is_new ? 'skip' : 'updated';
+    }
+    $order = array_map(fn($a) => $a['name'], $p['attributes'] ?? []);
+    uksort($opts, fn($a, $b) => (array_search($a, $order) === false ? 99 : array_search($a, $order)) <=> (array_search($b, $order) === false ? 99 : array_search($b, $order)));
+    $attrs = [];
+    $pos = 0;
+    foreach ($opts as $name => $set) {
+        $at = new WC_Product_Attribute();
+        $at->set_name($name);
+        $at->set_options(array_keys($set));
+        $at->set_position($pos++);
+        $at->set_visible(true);
+        $at->set_variation(true);
+        $attrs[] = $at;
+    }
+    foreach ($product->get_attributes() as $old) {          // keep non-variation attributes an admin added
+        if (!$old->get_variation()) $attrs[] = $old;
+    }
+    $product->set_attributes($attrs);
+    $product->save();
+
+    $have = [];
+    foreach ($product->get_children() as $cid) {
+        $sv = (int) get_post_meta($cid, $M . '_vid', true);
+        if ($sv) $have[$sv] = $cid;
+    }
+    $seen = [];
+    foreach ($vars as $v) {
+        $vid = (int) $v['id'];
+        $seen[$vid] = true;
+        $var = isset($have[$vid]) ? wc_get_product($have[$vid]) : new WC_Product_Variation();
+        if (!$var) continue;
+        $reg = kidara_ds_price($s, $v['prices']['regular_price'] ?? 0);
+        $sale = kidara_ds_price($s, $v['prices']['sale_price'] ?? 0);
+        $in = !empty($v['is_in_stock']) && $reg;
+        if (!$in && !isset($have[$vid])) continue;          // never create sold-out options
+        if (!isset($have[$vid])) {
+            $var->set_parent_id($product->get_id());
+            $a = [];
+            foreach ($parsed[$vid] as $k => $val) $a[sanitize_title($k)] = $val;
+            $var->set_attributes($a);
+            $var->update_meta_data($M . '_vid', (string) $vid);
+            $src = $v['images'][0]['src'] ?? '';
+            if ($src) {
+                $aid = kidara_ds_attach($s, $src, $product->get_id());
+                if ($aid && $aid !== (int) $product->get_image_id()) $var->set_image_id($aid);
+            }
+        }
+        $var->set_regular_price((string) $reg);
+        $var->set_sale_price($sale && $sale < $reg ? (string) $sale : '');
+        $var->set_manage_stock(false);
+        $var->set_stock_status($in ? 'instock' : 'outofstock');
+        $var->set_status($in ? 'publish' : 'private');      // private = disabled, hidden from the size/colour picker
+        $var->save();
+    }
+    foreach ($have as $sv => $cid) {                        // variations the supplier removed → disabled
+        if (isset($seen[$sv])) continue;
+        $var = wc_get_product($cid);
+        if ($var && $var->get_status() !== 'private') { $var->set_stock_status('outofstock'); $var->set_status('private'); $var->save(); }
+    }
+    kidara_ds_visibility($s, $product);
+    WC_Product_Variable::sync($product->get_id());
+    wc_delete_product_transients($product->get_id());
+    return $is_new ? 'new' : 'updated';
+}
+
+/**
+ * Sold out → hide (draft, remembered in {meta}_hidden); back in stock → publish again, but only if we hid it.
+ * Products an admin keeps as draft for review are never published by this.
+ */
+function kidara_ds_visibility(string $s, WC_Product $p): void
+{
+    $hk = kidara_supplier($s)['meta'] . '_hidden';
+    $id = $p->get_id();
+    $in = $p->is_type('variable')
+        ? (bool) array_filter($p->get_children(), fn($c) => get_post_status($c) === 'publish' && get_post_meta($c, '_stock_status', true) === 'instock')
+        : $p->get_stock_status() === 'instock';
+    $status = get_post_status($id);
+    if (!$in && $status === 'publish') {
+        update_post_meta($id, $hk, 1);
+        wp_update_post(['ID' => $id, 'post_status' => 'draft']);
+    } elseif ($in && $status === 'draft' && get_post_meta($id, $hk, true)) {
+        delete_post_meta($id, $hk);
+        wp_update_post(['ID' => $id, 'post_status' => 'publish']);
+    }
+}
+
+/** This supplier's local products that left its in-stock list → out of stock. */
+function kidara_ds_mark_gone(string $s, array $live): int
+{
+    global $wpdb;
+    $rows = $wpdb->get_results($wpdb->prepare("SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", kidara_supplier($s)['meta'] . '_id'));
+    $live = array_flip($live);
+    $n = 0;
+    foreach ($rows as $r) {
+        if (isset($live[(int) $r->meta_value])) continue;
+        $p = wc_get_product((int) $r->post_id);
+        if (!$p || $p->get_stock_status() === 'outofstock') continue;
+        foreach ($p->get_children() as $cid) {
+            $v = wc_get_product($cid);
+            if ($v) { $v->set_stock_status('outofstock'); $v->set_status('private'); $v->save(); }
+        }
+        $p->set_stock_status('outofstock');
+        $p->save();
+        kidara_ds_visibility($s, $p);
+        $n++;
+    }
+    return $n;
+}
+
+/** Run one supplier for up to $seconds. Returns stats. */
+function kidara_ds_run(string $s, int $seconds = 20): array
+{
+    $o = kidara_supplier($s)['opt'];
+    if (get_transient($o . '_lock')) return ['locked' => true];
+    set_transient($o . '_lock', 1, $seconds + 120);
+    @set_time_limit($seconds + 120);
+    $start = time();
+    $queue = get_option($o . '_queue', []);
+    $stats = ['new' => 0, 'updated' => 0, 'skip' => 0, 'error' => 0];
+
+    if (!is_array($queue) || !$queue) {
+        if (time() - (int) kidara_ds_opt($s, 'last_full', 0) < 3 * HOUR_IN_SECONDS && !kidara_ds_opt($s, 'force', false)) {
+            delete_transient($o . '_lock');
+            return ['idle' => true];
+        }
+        $live = kidara_ds_build_queue($s);
+        if (!$live) { delete_transient($o . '_lock'); return ['error' => 'supplier unreachable']; }
+        $stats['gone'] = kidara_ds_mark_gone($s, $live);
+        $queue = $live;
+        kidara_ds_set($s, ['last_full' => time(), 'force' => false, 'queued' => count($live)]);
+    }
+
+    while ($queue && time() - $start < $seconds) {
+        $id = (int) array_shift($queue);
+        try {
+            $r = kidara_ds_sync_product($s, $id);
+        } catch (Throwable $e) {
+            $r = 'error';
+            error_log("kidara_ds $s $id: " . $e->getMessage());
+        }
+        $stats[$r]++;
+        update_option($o . '_queue', $queue, false);
+    }
+    update_option($o . '_queue', $queue, false);
+    kidara_ds_set($s, ['last_run' => time(), 'last_stats' => $stats, 'left' => count($queue)]);
+    delete_transient($o . '_lock');
+    return $stats + ['left' => count($queue)];
+}
+/** Back-compat (older notes / wp eval). */
+function kidara_pm_run(int $seconds = 20): array { return kidara_ds_run('pm', $seconds); }
+
+// Cron: every 5 minutes, one hook per supplier so a slow first import never stalls the other's price/stock pass.
+add_filter('cron_schedules', function ($s) {
+    $s['kidara_5min'] = ['interval' => 300, 'display' => 'Every 5 minutes'];
+    return $s;
+});
+add_action('init', function () {
+    foreach (kidara_suppliers() as $s => $c) {
+        $hook = $c['opt'] . '_cron';
+        $on = kidara_ds_opt($s, 'enabled', true);
+        if (!$on) { wp_clear_scheduled_hook($hook); continue; }
+        if (!wp_next_scheduled($hook)) wp_schedule_event(time() + 60, 'kidara_5min', $hook);
+    }
+});
+foreach (array_keys(kidara_suppliers()) as $kd_s) {
+    add_action(kidara_supplier($kd_s)['opt'] . '_cron', function () use ($kd_s) {
+        if (function_exists('wc_get_product')) kidara_ds_run($kd_s, 40);
+    });
+}
+unset($kd_s);
+
+/* ======================= Source of a product (admin only) ======================= */
+
+/** ['key','name','id','vid','url'] for a product/variation id, or null for own products. */
+function kidara_product_source(int $product_id, int $variation_id = 0): ?array
+{
+    $pid = $product_id;
+    if ($pid && get_post_type($pid) === 'product_variation') { $variation_id = $variation_id ?: $pid; $pid = (int) wp_get_post_parent_id($pid); }
+    if (!$pid) return null;
+    foreach (kidara_suppliers() as $s => $c) {
+        $sid = get_post_meta($pid, $c['meta'] . '_id', true);
+        if (!$sid) continue;
+        return [
+            'key'  => $s,
+            'name' => $c['name'],
+            'id'   => (string) $sid,
+            'vid'  => $variation_id ? (string) get_post_meta($variation_id, $c['meta'] . '_vid', true) : '',
+            'url'  => (string) get_post_meta($pid, $c['meta'] . '_url', true),
+        ];
+    }
+    return null;
+}
+
+function kidara_source_html(?array $src, bool $long = false): string
+{
+    if (!$src) return '<span style="color:#888">کیدارا</span>';
+    $name = esc_html($src['name']);
+    $link = $src['url'] ? '<a href="' . esc_url($src['url']) . '" target="_blank" rel="noreferrer noopener">' . $name . '</a>' : $name;
+    if (!$long) return $link;
+    $ids = 'کد محصول ' . esc_html($src['id']) . ($src['vid'] ? ' · کد تنوع ' . esc_html($src['vid']) : '');
+    return 'تأمین‌کننده: <b>' . $link . '</b> <span style="color:#777">(' . $ids . ')</span>';
+}
+
+// Snapshot on every new order line (hidden meta, «_» prefix → never shown to the customer or in emails).
+add_action('woocommerce_new_order_item', function ($item_id, $item) {
+    if (!$item instanceof WC_Order_Item_Product) return;
+    $src = kidara_product_source((int) $item->get_product_id(), (int) $item->get_variation_id());
+    if (!$src) return;
+    wc_update_order_item_meta($item_id, '_kd_src', $src['key']);
+    wc_update_order_item_meta($item_id, '_kd_src_id', $src['id']);
+    if ($src['vid']) wc_update_order_item_meta($item_id, '_kd_src_vid', $src['vid']);
+    if ($src['url']) wc_update_order_item_meta($item_id, '_kd_src_url', $src['url']);
+}, 10, 2);
+
+/** Source of an order line: snapshot first, else the live product meta (older orders). */
+function kidara_item_source(WC_Order_Item_Product $item): ?array
+{
+    $k = $item->get_meta('_kd_src');
+    if ($k && isset(kidara_suppliers()[$k])) {
+        return ['key' => $k, 'name' => kidara_supplier($k)['name'], 'id' => (string) $item->get_meta('_kd_src_id'),
+                'vid' => (string) $item->get_meta('_kd_src_vid'), 'url' => (string) $item->get_meta('_kd_src_url')];
+    }
+    return kidara_product_source((int) $item->get_product_id(), (int) $item->get_variation_id());
+}
+
+// Keep the snapshot out of the editable item-meta table too (it is shown by the line below instead).
+add_filter('woocommerce_hidden_order_itemmeta', fn($k) => array_merge($k, ['_kd_src', '_kd_src_id', '_kd_src_vid', '_kd_src_url']));
+
+if (is_admin()) {
+    // Order edit screen: under each line item.
+    add_action('woocommerce_after_order_itemmeta', function ($item_id, $item) {
+        if (!$item instanceof WC_Order_Item_Product) return;
+        echo '<div class="kd-src" style="margin-top:6px;font-size:12px">' . kidara_source_html(kidara_item_source($item), true) . '</div>';
+    }, 10, 2);
+
+    // Orders list (legacy + HPOS): «تأمین‌کننده» column.
+    $kd_cols = function ($cols) {
+        $out = [];
+        foreach ($cols as $k => $v) { $out[$k] = $v; if ($k === 'order_status') $out['kd_src'] = 'تأمین‌کننده'; }
+        if (!isset($out['kd_src'])) $out['kd_src'] = 'تأمین‌کننده';
+        return $out;
+    };
+    $kd_cell = function ($col, $order) {
+        if ($col !== 'kd_src') return;
+        $order = $order instanceof WC_Order ? $order : wc_get_order($order);
+        if (!$order) return;
+        $names = [];
+        foreach ($order->get_items() as $it) { $s = kidara_item_source($it); $names[$s ? $s['name'] : 'کیدارا'] = true; }
+        echo esc_html(implode('، ', array_keys($names)));
+    };
+    add_filter('manage_edit-shop_order_columns', $kd_cols);
+    add_filter('manage_woocommerce_page_wc-orders_columns', $kd_cols);
+    add_action('manage_shop_order_posts_custom_column', fn($col, $id) => $kd_cell($col, $id), 10, 2);
+    add_action('manage_woocommerce_page_wc-orders_custom_column', $kd_cell, 10, 2);
+
+    // Products list: «منبع» column + filter.
+    add_filter('manage_edit-product_columns', function ($cols) {
+        $out = [];
+        foreach ($cols as $k => $v) { $out[$k] = $v; if ($k === 'name') $out['kd_src'] = 'منبع'; }
+        return $out;
+    }, 20);
+    add_action('manage_product_posts_custom_column', function ($col, $id) {
+        if ($col === 'kd_src') echo kidara_source_html(kidara_product_source((int) $id));
+    }, 10, 2);
+    add_action('restrict_manage_posts', function ($type) {
+        if ($type !== 'product') return;
+        $cur = sanitize_key($_GET['kd_src'] ?? '');
+        echo '<select name="kd_src"><option value="">همهٔ منابع</option><option value="own"' . selected($cur, 'own', false) . '>کیدارا</option>';
+        foreach (kidara_suppliers() as $s => $c) echo '<option value="' . esc_attr($s) . '"' . selected($cur, $s, false) . '>' . esc_html($c['name']) . '</option>';
+        echo '</select>';
+    });
+    add_action('pre_get_posts', function ($q) {
+        if (!$q->is_main_query() || ($q->get('post_type') !== 'product') || empty($_GET['kd_src'])) return;
+        $want = sanitize_key($_GET['kd_src']);
+        $mq = (array) $q->get('meta_query');
+        if ($want === 'own') {
+            foreach (kidara_suppliers() as $c) $mq[] = ['key' => $c['meta'] . '_id', 'compare' => 'NOT EXISTS'];
+        } elseif (isset(kidara_suppliers()[$want])) {
+            $mq[] = ['key' => kidara_supplier($want)['meta'] . '_id', 'compare' => 'EXISTS'];
+        }
+        $q->set('meta_query', $mq);
+    });
+
+    // Product edit screen: small side box.
+    add_action('add_meta_boxes_product', function ($post) {
+        $src = kidara_product_source((int) $post->ID);
+        if (!$src) return;
+        add_meta_box('kd-src', 'منبع محصول', function () use ($src) {
+            echo '<p style="margin:0">' . kidara_source_html($src, true) . '</p>';
+        }, 'product', 'side', 'high');
+    });
+
+    // Tools → one page per supplier.
+    add_action('admin_menu', function () {
+        foreach (kidara_suppliers() as $s => $c) {
+            add_management_page($c['name'], $c['name'], 'manage_woocommerce', $c['admin'], fn() => kidara_ds_admin($s));
+        }
+    });
+}
+
+function kidara_ds_admin(string $s): void
+{
+    if (!current_user_can('manage_woocommerce')) return;
+    $c = kidara_supplier($s);
+    $nk = $c['opt'] . '_nonce';
+    $msg = '';
+    if (isset($_POST[$nk]) && wp_verify_nonce($_POST[$nk], $c['opt'])) {
+        if (isset($_POST['save'])) {
+            kidara_ds_set($s, [
+                'markup'     => max(0, (float) ($_POST['markup'] ?? 25)),
+                'new_status' => ($_POST['new_status'] ?? '') === 'publish' ? 'publish' : 'draft',
+                'enabled'    => !empty($_POST['enabled']),
+            ]);
+            $msg = 'ذخیره شد. قیمت‌ها در دور بعدی همگام‌سازی به‌روز می‌شوند.';
+        }
+        if (isset($_POST['full'])) {
+            delete_option($c['opt'] . '_queue');
+            kidara_ds_set($s, ['force' => true]);
+            $r = kidara_ds_run($s, 25);
+            $msg = 'همگام‌سازی شروع شد: ' . wp_json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+    }
+    global $wpdb;
+    $mk = $c['meta'] . '_id';
+    $count = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", $mk));
+    $drafts = (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID=m.post_id WHERE m.meta_key=%s AND p.post_status='draft'", $mk));
+    $fmt = fn($t) => $t ? wp_date('Y/m/d H:i', (int) $t) : '—';
+    $list = admin_url('edit.php?post_type=product&kd_src=' . $s);
+    ?>
+    <div class="wrap">
+        <h1>محصولات <?= esc_html($c['name']) ?></h1>
+        <?php if ($msg) echo '<div class="notice notice-success"><p>' . esc_html($msg) . '</p></div>'; ?>
+        <p>محصولات وارد شده: <b><a href="<?= esc_url($list) ?>"><?= $count ?></a></b> (پیش‌نویس: <a href="<?= esc_url($list . '&post_status=draft') ?>"><?= $drafts ?></a>) · در صف: <b><?= (int) kidara_ds_opt($s, 'left', 0) ?></b> ·
+            آخرین دور کامل: <?= $fmt(kidara_ds_opt($s, 'last_full')) ?> · آخرین اجرا: <?= $fmt(kidara_ds_opt($s, 'last_run')) ?></p>
+        <form method="post">
+            <?php wp_nonce_field($c['opt'], $nk); ?>
+            <table class="form-table">
+                <tr><th>درصد سود</th><td><input type="number" step="0.5" min="0" name="markup" value="<?= esc_attr(kidara_ds_opt($s, 'markup', 25)) ?>"> ٪ روی قیمت <?= esc_html($c['name']) ?></td></tr>
+                <tr><th>وضعیت محصول جدید</th><td><select name="new_status">
+                    <option value="draft" <?php selected(kidara_ds_opt($s, 'new_status', 'draft'), 'draft'); ?>>پیش‌نویس (اول بررسی کنم)</option>
+                    <option value="publish" <?php selected(kidara_ds_opt($s, 'new_status', 'draft'), 'publish'); ?>>منتشر شود</option>
+                </select></td></tr>
+                <tr><th>همگام‌سازی خودکار</th><td><label><input type="checkbox" name="enabled" value="1" <?php checked(kidara_ds_opt($s, 'enabled', true)); ?>> فعال (هر ۳ ساعت قیمت و موجودی)</label></td></tr>
+            </table>
+            <p><button class="button button-primary" name="save" value="1">ذخیره</button>
+               <button class="button" name="full" value="1">همگام‌سازی همین حالا</button></p>
+        </form>
+    </div>
+    <?php
+}

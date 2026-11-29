@@ -8,7 +8,7 @@ require_once get_template_directory() . '/inc/size-guide.php';
 require_once get_template_directory() . '/inc/analytics.php';
 require_once get_template_directory() . '/inc/seo.php';
 require_once get_template_directory() . '/inc/variation-repair.php';
-require_once get_template_directory() . '/inc/parsamod.php';
+require_once get_template_directory() . '/inc/dropship.php';
 if (is_file(get_template_directory() . '/inc/price-guard.php')) require_once get_template_directory() . '/inc/price-guard.php';
 if (is_file(get_template_directory() . '/inc/added-modal.php')) require_once get_template_directory() . '/inc/added-modal.php';
 if (is_file(get_template_directory() . '/inc/stock-order.php')) require_once get_template_directory() . '/inc/stock-order.php';

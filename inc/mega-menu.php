@@ -5,7 +5,7 @@
  */
 defined('ABSPATH') || exit;
 
-const KIDARA_MEGA_KEY = 'kidara_mega_v1';
+const KIDARA_MEGA_KEY = 'kidara_mega_v2';
 
 function kidara_mega_data(): array
 {
@@ -21,6 +21,8 @@ function kidara_mega_data(): array
         if ($t->kd_depth === 0) {
             $by_id[$t->term_id] = count($cols);
             $cols[] = [
+                'id'   => $t->term_id,
+                'count'=> (int) $t->count,
                 'name' => $t->name,
                 'url'  => $link,
                 'img'  => isset($art[$t->slug]) ? get_theme_file_uri('assets/img/' . $art[$t->slug]) : '',
@@ -29,7 +31,8 @@ function kidara_mega_data(): array
         } elseif (isset($by_id[$t->parent])) {
             // «بلوز شلوار دخترانه» under «دخترانه» reads as «بلوز شلوار».
             $short = trim(preg_replace('/\s*(دخترانه|پسرانه)$/u', '', $t->name));
-            $cols[$by_id[$t->parent]]['subs'][] = [$short !== '' ? $short : $t->name, $link];
+            // [label, url, count, thumb] — desktop/off-canvas read the first two only.
+            $cols[$by_id[$t->parent]]['subs'][] = [$short !== '' ? $short : $t->name, $link, (int) $t->count, kidara_cat_thumb($t)];
         }
     }
 
@@ -46,6 +49,66 @@ function kidara_mega_data(): array
     $data = ['cols' => $cols, 'tile' => $tile];
     set_transient(KIDARA_MEGA_KEY, $data, 30 * MINUTE_IN_SECONDS);
     return $data;
+}
+
+/** Category picture: its own thumbnail, else the newest in-stock product photo in it. */
+function kidara_cat_thumb(WP_Term $t): string
+{
+    $id = (int) get_term_meta($t->term_id, 'thumbnail_id', true);
+    if ($id && ($u = wp_get_attachment_image_url($id, 'woocommerce_thumbnail'))) return $u;
+    if (!function_exists('wc_get_products')) return '';
+    foreach (wc_get_products(['status' => 'publish', 'visibility' => 'catalog', 'stock_status' => 'instock', 'category' => [$t->slug], 'limit' => 3, 'orderby' => 'date', 'order' => 'DESC']) as $p) {
+        if ($p->get_image_id() && ($u = wp_get_attachment_image_url($p->get_image_id(), 'woocommerce_thumbnail'))) return $u;
+    }
+    return '';
+}
+
+/** Mobile category sheet (bottom-bar «دسته‌ها»): top categories rail on the right, sub-category cards on the left. */
+function kidara_cats_sheet(string $shop_url): string
+{
+    $cols = kidara_mega_data()['cols'];
+    if (!$cols) return '';
+    // Open on the root of the category being browsed, else the first one.
+    $cur = 0;
+    $q = get_queried_object();
+    if ($q instanceof WP_Term && $q->taxonomy === 'product_cat') {
+        $root = $q->parent ? (int) (get_ancestors($q->term_id, 'product_cat')[count(get_ancestors($q->term_id, 'product_cat')) - 1] ?? 0) : $q->term_id;
+        foreach ($cols as $i => $c) if ($c['id'] === $root) $cur = $i;
+    }
+    $fa = fn($n) => function_exists('kidara_fa') ? kidara_fa((string) $n) : (string) $n;
+    ob_start(); ?>
+<div class="kd-cs__rail" role="tablist" aria-orientation="vertical">
+	<?php foreach ($cols as $i => $c) : ?>
+		<button type="button" role="tab" class="kd-cs__tab<?= $i === $cur ? ' is-on' : '' ?>" aria-selected="<?= $i === $cur ? 'true' : 'false' ?>" aria-controls="kd-cs-p<?= $i ?>" data-kd-cs-tab="<?= $i ?>">
+			<span class="kd-cs__art"><?php if ($c['img']) : ?><img src="<?= esc_url($c['img']) ?>" alt="" loading="lazy"><?php endif; ?></span>
+			<?= esc_html($c['name']) ?>
+		</button>
+	<?php endforeach; ?>
+	<a href="<?= esc_url($shop_url) ?>" class="kd-cs__tab kd-cs__tab--all"><span class="kd-cs__art kd-cs__art--all"><?= kidara_icon('store', 'text-[22px]') ?></span>همهٔ محصولات</a>
+</div>
+<div class="kd-cs__panes">
+	<?php foreach ($cols as $i => $c) : ?>
+		<section id="kd-cs-p<?= $i ?>" role="tabpanel" class="kd-cs__pane"<?= $i === $cur ? '' : ' hidden' ?>>
+			<a href="<?= esc_url($c['url']) ?>" class="kd-cs__allrow">
+				<span>همهٔ <?= esc_html($c['name']) ?><small><?= esc_html($fa($c['count'])) ?> محصول</small></span>
+				<?= kidara_icon('chevron-left', 'text-[18px]') ?>
+			</a>
+			<?php if ($c['subs']) : ?>
+				<ul class="kd-cs__grid">
+					<?php foreach ($c['subs'] as $sub) : [$sl, $su] = $sub; $cnt = $sub[2] ?? 0; $im = $sub[3] ?? ''; ?>
+						<li><a href="<?= esc_url($su) ?>">
+							<span class="kd-cs__thumb"><?php if ($im) : ?><img src="<?= esc_url($im) ?>" alt="" loading="lazy" decoding="async"><?php endif; ?></span>
+							<span class="kd-cs__name"><?= esc_html($sl) ?></span>
+							<?php if ($cnt) : ?><span class="kd-cs__cnt"><?= esc_html($fa($cnt)) ?> محصول</span><?php endif; ?>
+						</a></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</section>
+	<?php endforeach; ?>
+</div>
+<?php
+    return (string) ob_get_clean();
 }
 
 foreach (['save_post_product', 'created_product_cat', 'edited_product_cat', 'delete_product_cat', 'woocommerce_product_set_stock_status'] as $kd_hook) {

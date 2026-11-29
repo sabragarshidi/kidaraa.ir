@@ -274,6 +274,64 @@
         $(form).on('click', '.reset_variations', function () { setTimeout(sync, 0); });
     }
 
+    /* ---------- «Choose options first»: inline hint instead of WC's browser alert() ---------- */
+    function needLabel(el) {
+        var l = el.querySelector('.kd-split-label, th label, td.label label, label');
+        return l ? l.textContent.replace(/[:：].*$/, '').replace(/\s+/g, ' ').trim() : 'گزینه';
+    }
+    function clearNeed(el) {
+        el.classList.remove('kd-need');
+        var m = el.querySelector(':scope > .kd-need-msg, td > .kd-need-msg'); if (m) m.remove();
+    }
+    function flagNeed(el, msg) {
+        el.classList.remove('kd-need'); void el.offsetWidth; el.classList.add('kd-need');
+        var host = el.matches('tr') ? (el.querySelector('td.value') || el.lastElementChild) : el;
+        var m = host.querySelector(':scope > .kd-need-msg');
+        if (!m) { m = document.createElement('p'); m.className = 'kd-need-msg'; m.setAttribute('role', 'alert'); host.appendChild(m); }
+        m.textContent = msg;
+    }
+    function missingGroups() {
+        var out = [];
+        form.querySelectorAll('table.variations select').forEach(function (sel) {
+            if (sel.value) return;
+            var row = sel.closest('tr');
+            if (splitMap[sel.name]) {
+                var gs = row.querySelectorAll('.kd-split-group');
+                gs.forEach(function (g) { if (!g.querySelector('.kd-sw.is-active')) out.push(g); });
+                if (!out.length && gs.length) out.push(gs[gs.length - 1]);
+            } else out.push(row);
+        });
+        return out;
+    }
+    if (form) {
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest && e.target.closest('.single_add_to_cart_button');
+            if (!b || !form.contains(b) || !b.classList.contains('disabled')) return;
+            e.preventDefault(); e.stopImmediatePropagation();
+            form.querySelectorAll('.kd-need').forEach(clearNeed);
+            var miss = missingGroups();
+            if (miss.length) {
+                miss.forEach(function (g) { flagNeed(g, 'لطفاً ' + needLabel(g) + ' را انتخاب کنید'); });
+            } else {
+                var last = form.querySelector('table.variations tr:last-child');
+                if (last) flagNeed(last, 'این ترکیب موجود نیست؛ گزینهٔ دیگری انتخاب کنید');
+                miss = last ? [last] : [];
+            }
+            if (miss[0]) {
+                var r = miss[0].getBoundingClientRect();
+                if (r.top < 90 || r.bottom > window.innerHeight - 130) window.scrollTo({ top: window.scrollY + r.top - 120, behavior: 'smooth' });
+            }
+        }, true);
+        // Any choice clears the hint on its row/group.
+        form.addEventListener('click', function (e) {
+            var sw = e.target.closest('.kd-sw'); if (!sw) return;
+            var g = sw.closest('.kd-split-group') || sw.closest('tr'); if (g) clearNeed(g);
+        });
+        form.addEventListener('change', function (e) {
+            var tr = e.target.closest && e.target.closest('tr'); if (tr && e.target.value) clearNeed(tr);
+        });
+    }
+
     // Buy Now on an unselected variable product: let WC's own "select options" alert fire
     root.querySelectorAll('.kd-buy-now').forEach(function (b) {
         b.addEventListener('click', function (e) {
@@ -318,7 +376,7 @@
     root.querySelectorAll('[data-mini-buy]').forEach(function (b) {
         b.addEventListener('click', function () {
             var main = root.querySelector('.kd-summary .single_add_to_cart_button');
-            if (main && !main.disabled && !main.classList.contains('disabled')) { main.click(); return; }
+            if (main && !main.disabled) { main.click(); return; }   // unselected options → inline hint (above)
             var sm = root.querySelector('.kd-summary'); if (sm) sm.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });

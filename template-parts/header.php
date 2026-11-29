@@ -94,27 +94,18 @@ $kd_sticky = 'group-[.is-sticky]/h:fixed group-[.is-sticky]/h:top-0 group-[.is-s
 			<a href="<?php echo esc_url($kd_cart); ?>" class="<?php echo $kd_fx($kd_on_cart); ?> relative"><?php echo kidara_icon('shopping-bag', 'text-[21px]'); ?><?php echo kidara_cart_badge('absolute top-0 start-1/2 ms-1 w-3.5 h-3.5 rounded-full bg-accent text-white text-[9px] leading-3.5 text-center'); ?><span class="lbl"><?php esc_html_e('سبد', 'kidara'); ?></span></a>
 			<a href="<?php echo esc_url($kd_account); ?>" class="<?php echo $kd_fx($kd_on_acc); ?>"><?php echo kidara_icon('user', 'text-[21px]'); ?><span class="lbl"><?php esc_html_e('حساب', 'kidara'); ?></span></a>
 		</div>
-		<div id="kd-cats" class="fixed inset-0 z-[99] invisible min-[1200px]:hidden [&.is-open]:visible" aria-hidden="true">
-			<div class="absolute inset-0 bg-black/30 opacity-0 transition-opacity duration-200 [#kd-cats.is-open_&]:opacity-100" data-kd-cats-close></div>
-			<div class="absolute inset-x-3 bottom-16 translate-y-3 rounded-2xl bg-white p-4 opacity-0 shadow-[0_8px_30px_rgba(0,0,0,0.12)] transition-all duration-200 [#kd-cats.is-open_&]:translate-y-0 [#kd-cats.is-open_&]:opacity-100">
-				<div class="mb-3 flex items-center justify-between text-sm"><span class="text-muted">دسته‌بندی‌ها</span><a href="<?php echo esc_url($kd_shop); ?>" class="text-accent-dark">همهٔ محصولات</a></div>
-				<?php $kd_mcols = function_exists('kidara_mega_data') ? kidara_mega_data()['cols'] : []; ?>
-				<?php if ($kd_mcols) : ?>
-					<ul class="m-0 grid list-none grid-cols-3 gap-3 p-0">
-						<?php foreach ($kd_mcols as $kd_c) : ?>
-							<li><a href="<?php echo esc_url($kd_c['url']); ?>" class="block text-center text-sm text-heading">
-								<span class="mx-auto mb-1.5 block aspect-square w-full max-w-[84px] overflow-hidden rounded-full bg-bg-light"><?php if ($kd_c['img']) : ?><img src="<?php echo esc_url($kd_c['img']); ?>" alt="" class="block h-full w-full object-cover" loading="lazy"><?php endif; ?></span>
-								<?php echo esc_html($kd_c['name']); ?>
-							</a></li>
-						<?php endforeach; ?>
-					</ul>
-				<?php else : ?>
-					<ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-						<?php foreach ($kd_cat_sub as $kd_c) : ?>
-							<li><a href="<?php echo esc_url($kd_c[1]); ?>" class="inline-block rounded-full border border-border px-4 py-1.5 text-sm text-heading"><?php echo esc_html($kd_c[0]); ?></a></li>
-						<?php endforeach; ?>
-					</ul>
-				<?php endif; ?>
+		<div id="kd-cats" class="kd-cs fixed inset-x-0 top-0 bottom-[50px] z-[99] invisible min-[1200px]:hidden [&.is-open]:visible" aria-hidden="true" role="dialog" aria-label="دسته‌بندی‌ها">
+			<div class="kd-cs__box">
+				<div class="kd-cs__head"><b>دسته‌بندی‌ها</b><button type="button" class="kd-cs__x" data-kd-cats-close aria-label="بستن"><?php echo kidara_icon('x', 'text-[22px]'); ?></button></div>
+				<div class="kd-cs__body">
+					<?php if (function_exists('kidara_cats_sheet') && ($kd_sheet = kidara_cats_sheet($kd_shop))) : echo $kd_sheet; else : ?>
+						<ul class="m-0 flex list-none flex-wrap gap-2 p-4">
+							<?php foreach ($kd_cat_sub as $kd_c) : ?>
+								<li><a href="<?php echo esc_url($kd_c[1]); ?>" class="inline-block rounded-full border border-border px-4 py-1.5 text-sm text-heading"><?php echo esc_html($kd_c[0]); ?></a></li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+				</div>
 			</div>
 		</div>
 	</div>

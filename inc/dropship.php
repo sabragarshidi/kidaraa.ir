@@ -512,7 +512,10 @@ add_action('init', function () {
 });
 foreach (array_keys(kidara_suppliers()) as $kd_s) {
     add_action(kidara_supplier($kd_s)['opt'] . '_cron', function () use ($kd_s) {
-        if (function_exists('wc_get_product')) kidara_ds_run($kd_s, 40);
+        if (!function_exists('wc_get_product')) return;
+        // While a pass is still creating products (first import), use most of the 5-minute slot; price/stock passes stay short.
+        $st = kidara_ds_opt($kd_s, 'last_stats', []);
+        kidara_ds_run($kd_s, !empty($st['new']) ? 200 : 40);
     });
 }
 unset($kd_s);

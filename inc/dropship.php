@@ -288,7 +288,19 @@ function kidara_ds_size_table(string $html): ?array
     }
     $head = null; $rows = [];
     foreach ($grid as $cells) {
-        if ($head === null) { if (preg_match('/سایز/u', $cells[0])) $head = $cells; continue; }
+        if ($head === null) {
+            if (!preg_match('/سایز/u', $cells[0])) continue;
+            // Sets repeat columns per garment («قدکت پهنا آستین قدبلوز پهنا آستین»): name each by its part.
+            $cols = array_slice($cells, 1);
+            $dup = count(array_filter($cols, 'strlen')) !== count(array_unique(array_filter($cols, 'strlen')));
+            $part = '';
+            foreach ($cols as $k => $col) {
+                if (preg_match('/^قد\s*(\S.*)$/u', $col, $pm)) { $part = trim($pm[1]); $cols[$k] = 'قد ' . $part; }
+                elseif ($dup && $part !== '' && $col !== '') $cols[$k] = $col . ' ' . $part;
+            }
+            $head = array_merge([$cells[0]], $cols);
+            continue;
+        }
         if (count($cells) < 2 || $cells[0] === '') continue;
         $vals = [];
         foreach (array_slice($head, 1) as $k => $col) if ($col !== '' && ($cells[$k + 1] ?? '') !== '') $vals[$col] = $cells[$k + 1];

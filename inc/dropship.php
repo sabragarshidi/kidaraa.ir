@@ -256,7 +256,26 @@ function kidara_ds_parse_variation($v): array
             if (trim($k) !== '') $out[trim($k)] = trim($val);
         }
     }
-    return array_filter($out, fn($x) => $x !== '');
+    $out = array_filter($out, fn($x) => $x !== '');
+    foreach ($out as $k => $val) $out[$k] = kidara_ds_norm_val((string) $k, $val);
+    return $out;
+}
+
+/** Size labels: «45{3-5 سال}», «50 {5-7سال}» → «45 (3 تا 5 سال)» (braces garble in RTL, spacing varies by supplier). */
+function kidara_ds_norm_val(string $k, string $v): string
+{
+    if (!preg_match('/سایز|size/iu', $k)) return $v;
+    $v = trim(preg_replace('/\s+/u', ' ', strtr($v, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9'])));
+    if (preg_match('/^(.*?)\s*[{(\[]\s*([\d.\/]+)\s*[-–]\s*([\d.\/]+)\s*(سال|ماه)\s*[})\]]$/u', $v, $m)) {
+        return trim($m[1]) . ' (' . $m[2] . ' تا ' . $m[3] . ' ' . $m[4] . ')';
+    }
+    return trim(strtr($v, ['{' => ' (', '}' => ')']));
+}
+
+/** Leading number of a size value for sorting («قد42» → 42, «45 (3 تا 5 سال)» → 45); non-numeric last. */
+function kidara_ds_size_num(string $v): float
+{
+    return preg_match('/(\d+(?:\.\d+)?)/u', $v, $m) ? (float) $m[1] : 9999;
 }
 
 /** Import or update one supplier product. Returns 'new'|'updated'|'skip'|'error'. */
@@ -272,7 +291,8 @@ function kidara_ds_sync_product(string $s, int $sid): string
 
     $vars = [];
     if (($p['type'] ?? '') === 'variable') {
-        $vars = kidara_ds_get(kidara_ds_api($s) . "?type=variation&parent=$sid&per_page=100") ?: [];
+        $vars = kidara_ds_get(kidara_ds_api($s) . "?type=variation&parent=$sid&per_page=100");
+        if (!is_array($vars)) return 'error';               // fetch failed: never read that as «sold out»
     }
 
     $local = (int) $wpdb->get_var($wpdb->prepare(
@@ -322,6 +342,16 @@ function kidara_ds_sync_product(string $s, int $sid): string
         wp_set_object_terms($product->get_id(), $slug, 'product_tag', true);
     }
 
+    if (!$vars && !$is_new && $product->is_type('variable')) {   // supplier dropped every variation → sold out
+        foreach ($product->get_children() as $cid) {
+            $v = wc_get_product($cid);
+            if ($v && $v->get_status() !== 'private') { $v->set_stock_status('outofstock'); $v->set_status('private'); $v->save(); }
+        }
+        $product->set_stock_status('outofstock');
+        $product->save();
+        kidara_ds_visibility($s, $product);
+        return 'updated';
+    }
     if (!$vars) {
         $reg = kidara_ds_price($s, $p['prices']['regular_price'] ?? 0);
         $sale = kidara_ds_price($s, $p['prices']['sale_price'] ?? 0);
@@ -352,9 +382,11 @@ function kidara_ds_sync_product(string $s, int $sid): string
     $attrs = [];
     $pos = 0;
     foreach ($opts as $name => $set) {
+        $vals = array_map('strval', array_keys($set));
+        if (preg_match('/سایز|size/iu', $name)) usort($vals, fn($a, $b) => kidara_ds_size_num($a) <=> kidara_ds_size_num($b) ?: strcmp($a, $b));
         $at = new WC_Product_Attribute();
         $at->set_name($name);
-        $at->set_options(array_keys($set));
+        $at->set_options($vals);
         $at->set_position($pos++);
         $at->set_visible(true);
         $at->set_variation(true);
@@ -381,11 +413,11 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $sale = kidara_ds_price($s, $v['prices']['sale_price'] ?? 0);
         $in = !empty($v['is_in_stock']) && $reg;
         if (!$in && !isset($have[$vid])) continue;          // never create sold-out options
+        $a = [];
+        foreach ($parsed[$vid] as $k => $val) $a[sanitize_title($k)] = $val;
+        $var->set_attributes($a);                           // also on updates, so label fixes reach old imports
         if (!isset($have[$vid])) {
             $var->set_parent_id($product->get_id());
-            $a = [];
-            foreach ($parsed[$vid] as $k => $val) $a[sanitize_title($k)] = $val;
-            $var->set_attributes($a);
             $var->update_meta_data($M . '_vid', (string) $vid);
             $src = $v['images'][0]['src'] ?? '';
             if ($src) {

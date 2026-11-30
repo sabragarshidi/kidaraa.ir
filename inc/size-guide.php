@@ -5,8 +5,34 @@
  */
 defined('ABSPATH') || exit;
 
+/** «قدآستین» → «قد آستین», «دورران» → «دور ران». */
+function kidara_size_col(string $k): string
+{
+    $k = trim(preg_replace('/\s+/u', ' ', $k));
+    return trim(preg_replace('/^(قد|دور)(?=\S)/u', '$1 ', $k));
+}
+
+/** One-line measurements (Parsa Mod): «سایز 45: قد46 /پهنا35 /قدآستین40» → ['45', ['قد' => '46', ...]]. */
+function kidara_size_inline(string $line): ?array
+{
+    $l = strtr($line, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9']);
+    if (!preg_match('/^سایز\s*([^:：]{1,30}?)\s*[:：]\s*(.+)$/u', $l, $m)) return null;
+    $vals = [];
+    foreach (preg_split('#\s*[/،,]\s*#u', $m[2]) as $part) {
+        if (preg_match('/^([^\d.]+?)\s*\.?\s*(\d+(?:\.\d+)?)\s*(?:سانت\S*)?$/u', trim($part), $kv)) {
+            $vals[kidara_size_col($kv[1])] = $kv[2];
+        }
+    }
+    return $vals ? [trim($m[1]), $vals] : null;
+}
+
 function kidara_size_guide(WC_Product $product): ?array
 {
+    // Stored table (Nahal: read from the supplier's product page by inc/dropship.php).
+    $t = $product->get_meta('_kd_size_table');
+    if (is_array($t) && !empty($t['rows'])) {
+        return ['cols' => $t['cols'], 'rows' => $t['rows'], 'notes' => []];
+    }
     $desc = (string) $product->get_description();
     if ($desc === '' || !preg_match_all('#<p[^>]*>(.*?)</p>#su', wpautop($desc), $ps)) {
         return null;
@@ -20,6 +46,20 @@ function kidara_size_guide(WC_Product $product): ?array
             preg_split('#<br\s*/?>#i', $p)
         ), 'strlen'));
         if (!$lines) continue;
+        // One line per size inside a paragraph: keep those rows, plus any size/measure hint lines.
+        $inline = 0;
+        foreach ($lines as $l) {
+            if ($r = kidara_size_inline($l)) {
+                $rows[$r[0]] = $r[1];
+                foreach ($r[1] as $k => $_) $cols[$k] = true;
+                $inline++;
+            }
+        }
+        if ($inline) {
+            $rest = array_values(array_filter($lines, fn($l) => !kidara_size_inline($l) && preg_match('/اندازه|سانت/u', $l)));
+            if ($rest) $notes[] = $rest;
+            continue;
+        }
         $head = $lines[0];
         // Measurement block: heading «سایز …:» followed by «– key: value» lines.
         if (preg_match('/^سایز\s*(.+?)\s*[:：]$/u', $head, $m) && count($lines) > 1) {

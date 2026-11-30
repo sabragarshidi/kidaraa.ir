@@ -53,6 +53,7 @@ function kidara_suppliers(): array
             'all_winter' => true,
             'tag_cats'   => [304 => ['yalda', 'یلدا']],
             'max_images' => 4,
+            'size_page'  => true,                           // size chart lives on the product page (sante table), not in the API
         ],
     ];
 }
@@ -272,6 +273,31 @@ function kidara_ds_norm_val(string $k, string $v): string
     return trim(strtr($v, ['{' => ' (', '}' => ')']));
 }
 
+/** Size chart table from a supplier product page («sante-styled-table»: سایز | قد | پهنا | …). */
+function kidara_ds_size_table(string $html): ?array
+{
+    $i = strpos($html, 'sante-styled-table');
+    if ($i === false) return null;
+    $j = strpos($html, '</table>', $i);
+    $blk = substr($html, $i, $j === false ? 20000 : $j - $i);
+    $grid = [];
+    foreach (preg_split('#<tr[^>]*>#i', $blk) as $tr) {
+        if (!preg_match_all('#<t[dh][^>]*>(.*?)(?=<t[dh]|</tr|</table|$)#si', $tr, $m)) continue;
+        $cells = array_map(fn($c) => trim(html_entity_decode(wp_strip_all_tags($c), ENT_QUOTES, 'UTF-8')), $m[1]);
+        if (array_filter($cells, 'strlen')) $grid[] = $cells;
+    }
+    $head = null; $rows = [];
+    foreach ($grid as $cells) {
+        if ($head === null) { if (preg_match('/سایز/u', $cells[0])) $head = $cells; continue; }
+        if (count($cells) < 2 || $cells[0] === '') continue;
+        $vals = [];
+        foreach (array_slice($head, 1) as $k => $col) if ($col !== '' && ($cells[$k + 1] ?? '') !== '') $vals[$col] = $cells[$k + 1];
+        if ($vals) $rows[$cells[0]] = $vals;
+    }
+    if (!$head || !$rows) return null;
+    return ['cols' => array_values(array_filter(array_slice($head, 1), 'strlen')), 'rows' => $rows];
+}
+
 /** Leading number of a size value for sorting («قد42» → 42, «45 (3 تا 5 سال)» → 45); non-numeric last. */
 function kidara_ds_size_num(string $v): float
 {
@@ -331,6 +357,15 @@ function kidara_ds_sync_product(string $s, int $sid): string
         }
     }
     $product->update_meta_data($M . '_synced', time());
+    // Size chart from the supplier page: once, then weekly (pages are heavy).
+    if (!empty($c['size_page']) && !empty($p['permalink']) && time() - (int) $product->get_meta($M . '_size_at') > WEEK_IN_SECONDS) {
+        $r = wp_remote_get($p['permalink'], ['timeout' => 40, 'user-agent' => 'Mozilla/5.0 (KidaraSync; +https://kidaraa.ir)']);
+        if (!is_wp_error($r) && wp_remote_retrieve_response_code($r) === 200) {
+            $t = kidara_ds_size_table(wp_remote_retrieve_body($r));
+            if ($t) $product->update_meta_data('_kd_size_table', $t); else $product->delete_meta_data('_kd_size_table');
+            $product->update_meta_data($M . '_size_at', time());
+        }
+    }
     // Home «پاییز و زمستان» section reads the autumn-winter tag.
     if ($c['all_winter'] || array_intersect($cats, $c['winter_cats'])) {
         if (!term_exists('autumn-winter', 'product_tag')) wp_insert_term('پاییز و زمستان', 'product_tag', ['slug' => 'autumn-winter']);

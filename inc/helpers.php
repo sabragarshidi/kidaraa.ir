@@ -359,12 +359,31 @@ function kidara_attr_label_fa(string $label, $product = null): string
 {
     $k = strtolower(str_replace(["\u{200C}", ' ', '_', '-'], '', trim($label)));
     $map = ['color' => 'رنگ', 'گزینهها' => 'سایز', 'گزینه' => 'سایز'];
+    // Supplier «رنگ» attributes often hold designs («طرح 1», «طرح 2») → name the picker after what it holds.
+    if (($k === 'رنگ' || $k === 'color') && $product && function_exists('kidara_attr_options')) {
+        $opts = kidara_attr_options($product, $label);
+        $d = count(array_filter($opts, fn($o) => preg_match('/^\s*طرح/u', (string) $o)));
+        if ($opts && $d === count($opts)) return 'طرح';
+        if ($d) return 'رنگ و طرح';
+    }
     if (!isset($map[$k])) return $label;
     if ($map[$k] === 'سایز' && $product && kidara_options_have_design($product, $label)) return 'طرح و سایز';
     return $map[$k];
 }
 
 /** True when the Tamineto «گزینه ها» values mix a design/colour with the size (e.g. «آبی6», «طرح یک سایز2», «قلبی - 1»). */
+/** Options of a local attribute by its name / slug / attribute_<slug>. */
+function kidara_attr_options($product, string $label): array
+{
+    if (!$product instanceof WC_Product) $product = wc_get_product($product);
+    if (!$product) return [];
+    $parent = $product->is_type('variation') ? wc_get_product($product->get_parent_id()) : $product;
+    foreach ($parent ? $parent->get_attributes() : [] as $a) {
+        if ($a instanceof WC_Product_Attribute && !$a->is_taxonomy() && in_array($label, [$a->get_name(), sanitize_title($a->get_name()), 'attribute_' . sanitize_title($a->get_name())], true)) return $a->get_options();
+    }
+    return [];
+}
+
 function kidara_options_have_design($product, string $label): bool
 {
     if (!$product instanceof WC_Product) $product = wc_get_product($product);
@@ -386,7 +405,8 @@ function kidara_options_have_design($product, string $label): bool
     }
     return $cache[$ck] = false;
 }
-add_filter('woocommerce_attribute_label', fn($label, $name = '', $product = null) => kidara_attr_label_fa((string) $label, $product), 20, 3);
+// WC's variable add-to-cart template calls wc_attribute_label() without a product → fall back to the product being viewed.
+add_filter('woocommerce_attribute_label', fn($label, $name = '', $product = null) => kidara_attr_label_fa((string) $label, $product ?: (is_singular('product') ? wc_get_product(get_queried_object_id()) : null)), 20, 3);
 // Variation dropdown placeholder: «انتخاب سایز» instead of «یک گزینه را انتخاب کنید».
 add_filter('woocommerce_dropdown_variation_attribute_options_args', function ($args) {
     $args['show_option_none'] = 'انتخاب ' . kidara_attr_label_fa(wc_attribute_label($args['attribute'], $args['product'] ?? ''), $args['product'] ?? null);

@@ -346,6 +346,9 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (!$product) return 'error';
     }
 
+    // Designs («طرح 1/2/3») are told apart only by labels written on the supplier's photos → keep every photo.
+    $all_imgs = (bool) array_filter($vars, fn($v) => preg_match('/طرح/u', is_string($v['variation'] ?? '') ? $v['variation'] : wp_json_encode($v['variation'] ?? '', JSON_UNESCAPED_UNICODE)));
+
     if ($is_new) {
         $cat_ids = kidara_ds_map_cats($s, $p);
         if (!$cat_ids) return 'skip';                       // no girls/boys home for it
@@ -359,7 +362,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $product->update_meta_data($M . '_url', esc_url_raw($p['permalink'] ?? ''));
         $product->save();
         $img = [];
-        foreach (array_slice($p['images'] ?? [], 0, $c['max_images']) as $im) {
+        foreach (array_slice($p['images'] ?? [], 0, $all_imgs ? 12 : $c['max_images']) as $im) {
             $aid = kidara_ds_attach($s, $im['src'], $product->get_id());
             if ($aid) $img[] = $aid;
         }
@@ -368,6 +371,20 @@ function kidara_ds_sync_product(string $s, int $sid): string
             $product->set_gallery_image_ids($img);
         }
     }
+    if (!$is_new && $all_imgs && !$product->get_meta($M . '_imgs_all') && count($p['images'] ?? []) > 1) {   // backfill older imports
+        $ids = [];
+        foreach (array_slice($p['images'], 0, 12) as $im) {
+            $aid = kidara_ds_attach($s, $im['src'], $product->get_id());
+            if ($aid && !in_array($aid, $ids, true)) $ids[] = $aid;
+        }
+        if ($ids) {
+            $main = (int) $product->get_image_id() ?: array_shift($ids);
+            $product->set_image_id($main);
+            $product->set_gallery_image_ids(array_values(array_diff($ids, [$main])));
+            $product->update_meta_data($M . '_imgs_all', 1);
+        }
+    }
+    if ($is_new && $all_imgs) $product->update_meta_data($M . '_imgs_all', 1);
     $product->update_meta_data($M . '_synced', time());
     // Size chart from the supplier page: once, then weekly (pages are heavy).
     if (!empty($c['size_page']) && !empty($p['permalink']) && time() - (int) $product->get_meta($M . '_size_at') > WEEK_IN_SECONDS) {

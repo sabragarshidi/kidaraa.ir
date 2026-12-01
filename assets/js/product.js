@@ -130,8 +130,9 @@
     var colorMap = {};
     try { colorMap = JSON.parse(summary.getAttribute('data-swatches') || '{}'); } catch (e) {}
     var form = root.querySelector('form.variations_form');
-    var priceEl = root.querySelector('.kd-price');
-    var origPrice = priceEl ? priceEl.innerHTML : '';
+    var priceEls = [].slice.call(root.querySelectorAll('.kd-summary .kd-price'));
+    var origPrice = priceEls.length ? priceEls[0].innerHTML : '';
+    function setPrice(h) { priceEls.forEach(function (el) { el.innerHTML = h; }); }
 
     function swatchColor(name) {
         if (colorMap[name]) return colorMap[name];
@@ -262,13 +263,13 @@
     if (form && $) {
         $(form).on('found_variation', function (e, v) {
             sync(); setVariationImage(v);
-            if (priceEl && v && v.price_html) priceEl.innerHTML = v.price_html;
+            if (v && v.price_html) setPrice(v.price_html);
             enhanceQty(form);
         });
         $(form).on('reset_data hide_variation woocommerce_update_variation_values', function (e) {
             sync();
             if (e.type !== 'woocommerce_update_variation_values') {
-                if (priceEl) priceEl.innerHTML = origPrice; resetImage();
+                if (priceEls.length) setPrice(origPrice); resetImage();
             }
         });
         $(form).on('click', '.reset_variations', function () { setTimeout(sync, 0); });

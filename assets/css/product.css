@@ -26,6 +26,17 @@
 .kd-product .stock.out-of-stock { margin: 5px 0 0; font-weight: 700; color: #c75110; }
 .kd-product .stock.in-stock { color: #719378; }
 .kd-product .woocommerce-variation-price { display: none; }
+/* price next to the buy row on desktop; top price only on smaller screens (mobile also has the sticky bar) */
+.kd-product .kd-price-buy { display: none; }
+.kd-product .reset_variations[style*="hidden"] { display: none; }   /* «پاک کردن» hidden by WC still reserved ~33px of empty space */
+@media (min-width: 1100px) {
+    .kd-product .kd-price-buy { display: block; flex: 0 0 100%; margin: -6px 0 2px; text-align: left; }
+    .kd-product .kd-price-buy .kd-price { font-size: 38px; }
+    .kd-product .kd-price-buy .kd-price del { font-size: 17px; }
+    .kd-product .kd-price-buy .woocommerce-Price-amount bdi { display: inline-flex; flex-direction: row-reverse; align-items: baseline; gap: 6px; }   /* number first (right), «تومان» after it */
+    .kd-product .kd-price-buy .woocommerce-Price-currencySymbol { margin: 0 !important; font-size: 16px; }
+    .kd-product .kd-summary:has(.kd-price-buy) .price-single { display: none; }
+}
 .kd-product .woocommerce-variation { width: 100%; }
 .kd-product .woocommerce-variation-description p { margin: 0 0 10px; }
 .kd-product .woocommerce-variation-availability .stock { margin: 0 0 10px; }
@@ -75,7 +86,7 @@
 /* tabs */
 .kd-product .kd-tab:not(.is-active) .kd-panel { display: none; }
 .kd-product .kd-tab.is-active .kd-chev { transform: rotate(180deg); }
-@media (min-width: 992px) { .kd-product .kd-tab:not(.is-active) { display: none; } }
+@media (min-width: 1100px) { .kd-product .kd-tab:not(.is-active) { display: none; } }
 .kd-product .kd-prose { font-size: 14px; }
 .kd-product .kd-prose > :last-child { margin-bottom: 0; }
 .kd-product .kd-prose p { margin: 0 0 16px; }
@@ -161,3 +172,14 @@ html { scroll-behavior: smooth; }
 .kd-need .kd-sw:not(:disabled) { border-color:color-mix(in srgb, var(--color-hot, #e03232) 45%, transparent) !important; }
 @keyframes kd-shake { 0%,100% { transform:none } 20% { transform:translateX(-6px) } 40% { transform:translateX(5px) } 60% { transform:translateX(-3px) } 80% { transform:translateX(2px) } }
 @media (prefers-reduced-motion: reduce) { .kd-need .kd-swatches { animation:none; } }
+
+/* < 1100px the fixed bottom buy bar ([data-buybar]) is the only buy button → hide the in-page qty / add-to-cart row
+   (the hidden button is still clicked by [data-mini-buy]); size guide becomes a clear full-width button */
+@media (max-width: 1099px) {
+    .kd-product .kd-summary .woocommerce-variation-add-to-cart,
+    .kd-product .kd-summary form.cart:not(.variations_form) .quantity,
+    .kd-product .kd-summary form.cart:not(.variations_form) .single_add_to_cart_button,
+    .kd-product .kd-summary form.cart:not(.variations_form) .kd-wishlist { display: none; }
+    .kd-product .kd-summary [data-size-guide-open] { display: flex; justify-content: center; gap: 8px; width: 100%; height: 48px; margin-bottom: 18px; border: 1.5px solid #719378; border-radius: 14px; background: #f3f7f3; color: #4d6b53; font-size: 15px; text-decoration: none; }
+    .kd-product .kd-summary [data-size-guide-open] .kd-icon { font-size: 20px; }
+}

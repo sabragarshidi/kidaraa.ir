@@ -18,6 +18,13 @@ $extra_buttons = function () use ($product, $circle, $pid) {
 };
 add_action('woocommerce_after_add_to_cart_button', $extra_buttons, 20);
 
+// Desktop: price sits right above quantity + buy button (top price hidden ≥992px via product.css :has()).
+$price_cls = 'kd-price m-0 text-[20px] min-[768px]:text-[30px] font-bold leading-tight text-heading [&_del]:me-2 [&_del]:text-base [&_del]:font-normal [&_del]:text-muted [&_ins]:text-accent-dark [&_ins]:no-underline [&_.woocommerce-Price-currencySymbol]:ms-1 [&_.woocommerce-Price-currencySymbol]:text-sm [&_.woocommerce-Price-currencySymbol]:font-normal [&_.woocommerce-Price-currencySymbol]:text-body';
+$buy_price = function () use ($product, $price_cls) {
+    echo '<div class="kd-price-buy"><p class="' . esc_attr($price_cls) . '">' . $product->get_price_html() . '</p></div>';
+};
+add_action('woocommerce_before_add_to_cart_quantity', $buy_price, 5);
+
 $cats = wc_get_product_category_list($pid, ', ', '<span class="posted_in">' . 'دسته‌بندی:' . ' ', '</span>');
 $tags = wc_get_product_tag_list($pid, ', ', '<span class="tagged_as">' . 'برچسب:' . ' ', '</span>');
 $brands = taxonomy_exists('product_brand') ? get_the_term_list($pid, 'product_brand', '<span class="posted_in">برند: ', ', ', '</span>') : '';
@@ -49,7 +56,7 @@ $rating_count = $product->get_rating_count();
     </div>
 
     <div class="price-single mb-5 border-b border-border pb-5">
-        <p class="kd-price m-0 text-[20px] min-[768px]:text-[30px] font-bold leading-tight text-heading [&_del]:me-2 [&_del]:text-base [&_del]:font-normal [&_del]:text-muted [&_ins]:text-accent-dark [&_ins]:no-underline [&_.woocommerce-Price-currencySymbol]:ms-1 [&_.woocommerce-Price-currencySymbol]:text-sm [&_.woocommerce-Price-currencySymbol]:font-normal [&_.woocommerce-Price-currencySymbol]:text-body"><?= $product->get_price_html() ?></p>
+        <p class="<?= esc_attr($price_cls) ?>"><?= $product->get_price_html() ?></p>
     </div>
 
     <?php if ($product->get_short_description()) : ?>
@@ -65,12 +72,13 @@ $rating_count = $product->get_rating_count();
 
     <?php kidara_size_guide_render($product); ?>
     <div class="kd-cart"><?php woocommerce_template_single_add_to_cart(); ?></div>
-    <?php remove_action('woocommerce_after_add_to_cart_button', $extra_buttons, 20); ?>
+    <?php remove_action('woocommerce_after_add_to_cart_button', $extra_buttons, 20); remove_action('woocommerce_before_add_to_cart_quantity', $buy_price, 5); ?>
 
     <ul class="m-0 mt-6 grid list-none gap-3 rounded-2xl bg-[#f7f4f0] p-4 text-sm text-body">
         <?php foreach ([
-            ['truck', esc_html('ارسال به سراسر کشور، تحویل ۲ تا ۵ روز کاری پس از ثبت سفارش')],
+            ['truck', esc_html('ارسال به سراسر کشور')],
             ['shield-check', esc_html('پرداخت امن از طریق درگاه بانکی')],
+            ['badge-check', 'دارای <a href="https://trustseal.enamad.ir/?id=8677818&amp;Code=0eRMWVfcaImzp1RwRfZYLG0KOePUAq98" target="_blank" rel="noopener" referrerpolicy="origin" class="text-accent-dark underline underline-offset-4 hover:text-accent">نماد اعتماد الکترونیکی (اینماد)</a>'],
         ] as [$ic, $tx]) : ?>
             <li class="flex items-center gap-3"><span class="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-accent-dark"><?= kidara_icon($ic, 'text-[18px]') ?></span><span><?= $tx // escaped above ?></span></li>
         <?php endforeach; ?>

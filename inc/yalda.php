@@ -3,7 +3,8 @@
  * Yalda 1405 campaign (until the night of 30 Azar = 2026-12-21); bar + popup switch themselves off afterwards.
  *
  * - Listing = product tag «لباس یلدایی بچگانه» (indexable, clean URL, SEO text in its term description shown
- *   by archive-product.php «دربارهٔ …»). The tag follows product names: whole word «یلدا» in → tagged, out → untagged.
+ *   by archive-product.php «دربارهٔ …»). Names with the whole word «یلدا» are tagged automatically; any other product
+ *   can be added by hand with the same tag in wp-admin (never auto-removed).
  * - Fixed top bar on storefront pages (not cart/checkout/account) linking to that listing.
  * - Product page popup (assets/js/yalda.js): after half the page is scrolled or 15 s, once per visitor.
  * - No delivery-date promises anywhere: dispatch depends on the supplier.
@@ -31,23 +32,29 @@ function kidara_yalda_days_left(): int
  */
 function kidara_yalda_ids(): array
 {
-    $c = get_transient('kidara_yalda_ids_v2');
+    $c = get_transient('kidara_yalda_ids_v3');
     if (is_array($c)) return $c;
     global $wpdb;
     // Whole word «یلدا»/«یلدایی» only — «گیلدا» / «هیلدا» are model names, not Yalda pieces.
-    $all = array_map('intval', $wpdb->get_col("SELECT p.ID FROM {$wpdb->posts} p
+    $named = array_map('intval', $wpdb->get_col("SELECT p.ID FROM {$wpdb->posts} p
         WHERE p.post_type = 'product' AND p.post_status = 'publish'
-          AND p.post_title REGEXP '(^|[[:space:]\x{200C}])یلدا'
-        ORDER BY p.post_date DESC"));
-    $in = array_map('intval', $wpdb->get_col("SELECT product_id FROM {$wpdb->wc_product_meta_lookup} WHERE stock_status = 'instock'"));
-    kidara_yalda_sync_tag($all);
-    $c = ['yalda' => array_values(array_intersect($all, $in)), 'red' => []];
-    set_transient('kidara_yalda_ids_v2', $c, 30 * MINUTE_IN_SECONDS);
+          AND p.post_title REGEXP '(^|[[:space:]\x{200C}])یلدا'"));
+    $t = kidara_yalda_sync_tag($named);
+    // Listing / popup = everything carrying the tag (auto by name + added by hand in wp-admin), in stock, newest first.
+    $ids = $t ? array_map('intval', $wpdb->get_col($wpdb->prepare("SELECT p.ID FROM {$wpdb->posts} p
+        JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID AND tr.term_taxonomy_id = %d
+        JOIN {$wpdb->wc_product_meta_lookup} l ON l.product_id = p.ID AND l.stock_status = 'instock'
+        WHERE p.post_type = 'product' AND p.post_status = 'publish' ORDER BY p.post_date DESC", $t->term_taxonomy_id))) : [];
+    $c = ['yalda' => $ids, 'red' => []];
+    set_transient('kidara_yalda_ids_v3', $c, 30 * MINUTE_IN_SECONDS);
     return $c;
 }
 
-/** Keep the listing tag equal to the set of Yalda-named products. */
-function kidara_yalda_sync_tag(array $ids): void
+/**
+ * Tag products named «…یلدا…» automatically (remembered in _kd_yalda_auto); untag only those auto-tagged ones
+ * whose name no longer matches. Products an admin tags by hand are never touched.
+ */
+function kidara_yalda_sync_tag(array $ids): ?WP_Term
 {
     $t = get_term_by('slug', KIDARA_YALDA_TAG, 'product_tag');
     // Term descriptions are saved through the strict kses filter (drops <p>/<h3>) → write ours unfiltered, once.
@@ -59,11 +66,29 @@ function kidara_yalda_sync_tag(array $ids): void
         wp_update_term($t->term_id, 'product_tag', ['description' => kidara_yalda_seo_text()]);
     }
     if ($kd_kses) add_filter('pre_term_description', 'wp_filter_kses');
-    if (!$t) return;
+    if (!$t) return null;
     $now = array_map('intval', get_objects_in_term($t->term_id, 'product_tag'));
-    foreach (array_diff($ids, $now) as $id) wp_set_object_terms($id, (int) $t->term_id, 'product_tag', true);
-    foreach (array_diff($now, $ids) as $id) wp_remove_object_terms($id, (int) $t->term_id, 'product_tag');
+    foreach ($ids as $id) {
+        if (!in_array($id, $now, true)) wp_set_object_terms($id, (int) $t->term_id, 'product_tag', true);
+        update_post_meta($id, '_kd_yalda_auto', 1);
+    }
+    foreach (array_diff($now, $ids) as $id) {
+        if (get_post_meta($id, '_kd_yalda_auto', true)) {          // was ours, name changed → untag
+            wp_remove_object_terms($id, (int) $t->term_id, 'product_tag');
+            delete_post_meta($id, '_kd_yalda_auto');
+        }
+    }
+    return $t;
 }
+
+// Changes in wp-admin show up at once (not after the 30-minute cache).
+add_action('save_post_product', fn() => delete_transient('kidara_yalda_ids_v3'));
+add_action('set_object_terms', function ($id, $terms, $tt_ids, $tax) {
+    if ($tax === 'product_tag') delete_transient('kidara_yalda_ids_v3');
+}, 10, 4);
+add_action('deleted_term_relationships', function ($id, $tt_ids, $tax) {
+    if ($tax === 'product_tag') delete_transient('kidara_yalda_ids_v3');
+}, 10, 3);
 
 function kidara_yalda_seo_text(): string
 {

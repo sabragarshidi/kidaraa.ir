@@ -115,14 +115,10 @@ add_action('wp_body_open', function () {
     if (!kidara_yalda_storefront() || !kidara_yalda_ids()['yalda']) return;
     ?>
     <div class="kd-yb" role="region" aria-label="یلدا">
-        <a class="kd-yb__in" href="<?= esc_url(kidara_yalda_url()) ?>">
-            <span class="kd-yb__ic kd-yb__ic--side"><?= kidara_yalda_icon('dress') ?></span>
-            <span class="kd-yb__ic"><?= kidara_yalda_icon('melon') ?></span>
-            <span class="kd-yb__t">لباس یلدا برای کوچولوی شما</span>
-            <span class="kd-yb__ic"><?= kidara_yalda_icon('pom') ?></span>
-            <span class="kd-yb__ic kd-yb__ic--side"><?= kidara_yalda_icon('body') ?></span>
-            <span class="kd-yb__go">ببینید</span>
-        </a>
+        <div class="kd-yb__in">
+            <span class="kd-yb__msg">لباس یلدا برای کوچولوی شما</span>
+            <a class="kd-yb__btn" href="<?= esc_url(kidara_yalda_url()) ?>">دیدن محصولات</a>
+        </div>
     </div>
     <?php
 }, 1);

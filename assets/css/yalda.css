@@ -1,18 +1,19 @@
 /* Yalda campaign (inc/yalda.php): fixed top bar + product-page popup. */
-:root { --kd-yb-h: 38px; --kd-yalda: #8c1d2c; }
+:root { --kd-yb-h: 40px; --kd-yalda: #8c1d2c; }
 
 /* ---------- top bar ---------- */
-.kd-yb { position: fixed; top: 0; inset-inline: 0; z-index: 9999; height: var(--kd-yb-h); background: var(--kd-yalda); color: #fff; }
+.kd-yb { position: fixed; top: 0; inset-inline: 0; z-index: 9999; height: var(--kd-yb-h); background: #fdeee9; border-bottom: 1px solid #f6d9d0; }
 .admin-bar .kd-yb { top: 32px; }
 @media (max-width: 782px) { .admin-bar .kd-yb { top: 46px; } }
-.kd-yb__in { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 0 12px; color: #fff; text-decoration: none; font-size: 13px; line-height: 1; white-space: nowrap; overflow: hidden; }
-.kd-yb__in:hover { color: #fff; }
-.kd-yb__dot { width: 7px; height: 7px; border-radius: 50%; background: #f4b6be; flex: none; }
-.kd-yb__t { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
-.kd-yb__sub { font-weight: 400; opacity: .9; }
-.kd-yb__d { padding: 4px 8px; border-radius: 999px; background: rgba(255,255,255,.16); font-size: 12px; flex: none; }
-.kd-yb__go { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; flex: none; }
-@media (max-width: 640px) { .kd-yb__sub { display: none; } .kd-yb__in { gap: 8px; font-size: 12.5px; } }
+.kd-yb__in { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; padding: 0 12px; color: var(--kd-yalda); text-decoration: none; font-size: 13.5px; line-height: 1; white-space: nowrap; }
+.kd-yb__in:hover { color: var(--kd-yalda); }
+.kd-yb__ic { display: inline-flex; flex: none; }
+.kd-yb__ic svg { display: block; }
+.kd-yb__in:hover .kd-yb__ic svg { animation: kd-yb-wiggle .5s ease-in-out; }
+@keyframes kd-yb-wiggle { 30% { transform: rotate(-8deg); } 70% { transform: rotate(6deg); } }
+.kd-yb__t { font-weight: 700; }
+.kd-yb__go { margin-inline-start: 4px; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 5px; color: var(--kd-yalda); }
+@media (max-width: 640px) { .kd-yb__ic--side { display: none; } .kd-yb__in { gap: 7px; font-size: 13px; } }
 
 /* push the page and every top-anchored layer below the bar */
 body.kd-has-yalda { padding-top: var(--kd-yb-h); }
@@ -28,7 +29,7 @@ body.kd-has-yalda #kd-cats { top: var(--kd-yb-h); }
 .kd-yp[open] { display: flex; flex-direction: column; animation: kd-yp-in .28s ease-out; }
 @keyframes kd-yp-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 .kd-yp__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; }
-.kd-yp__title { margin: 0; font-size: 18px; font-weight: 800; color: var(--kd-yalda); }
+.kd-yp__title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 800; color: var(--kd-yalda); }
 .kd-yp__sub { margin: 4px 0 0; font-size: 13px; color: var(--color-body); }
 .kd-yp__x { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: #f7f4f0; color: var(--color-heading); cursor: pointer; }
 .kd-yp__x:hover { background: var(--kd-yalda); color: #fff; }

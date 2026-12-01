@@ -9,7 +9,6 @@ $is_cat = is_product_category();
 $title  = $is_cat ? single_term_title('', false) : 'فروشگاه';
 $h1     = $is_cat && function_exists('kidara_seo_cat_heading') ? kidara_seo_cat_heading(get_queried_object())
         : (is_tax('product_tag') ? (get_queried_object()->slug === 'autumn-winter' ? 'لباس پاییزی و زمستانی بچگانه' : single_term_title('', false)) : 'فروشگاه لباس کودک');
-if (function_exists('kidara_yalda_is_listing') && kidara_yalda_is_listing() && kidara_yalda_active()) $h1 = 'لباس شب یلدا';
 $crumbs = [['label' => 'خانه', 'url' => home_url('/')]];
 if ($is_cat) {
     $crumbs[] = ['label' => 'فروشگاه', 'url' => get_permalink(wc_get_page_id('shop'))];

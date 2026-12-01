@@ -1,16 +1,17 @@
 <?php
 /**
- * Yalda 1405 campaign (until the night of 30 Azar = 2026-12-21), switches itself off afterwards.
+ * Yalda 1405 campaign (until the night of 30 Azar = 2026-12-21); bar + popup switch themselves off afterwards.
  *
- * - Fixed top bar on every storefront page (not cart/checkout): message + link to the Yalda listing.
- * - Product page popup (assets/js/yalda.js): after scrolling half the page or 15 s, once per visitor;
- *   shows Yalda products (tag «yalda» or «یلدا» in the name) first, then products that come in red.
- * - Listing: /shop/?yalda=1 → only those products, title «لباس شب یلدا».
+ * - Listing = product tag «لباس یلدایی بچگانه» (indexable, clean URL, SEO text in its term description shown
+ *   by archive-product.php «دربارهٔ …»). The tag follows product names: whole word «یلدا» in → tagged, out → untagged.
+ * - Fixed top bar on storefront pages (not cart/checkout/account) linking to that listing.
+ * - Product page popup (assets/js/yalda.js): after half the page is scrolled or 15 s, once per visitor.
+ * - No delivery-date promises anywhere: dispatch depends on the supplier.
  */
 defined('ABSPATH') || exit;
 
 const KIDARA_YALDA_END = '2026-12-22 00:00:00';      // Tehran time, the morning after Yalda night
-const KIDARA_YALDA_ORDER_BY = '۲۵ آذر';
+const KIDARA_YALDA_TAG = 'لباس-یلدایی-بچگانه';
 
 function kidara_yalda_active(): bool
 {
@@ -30,49 +31,54 @@ function kidara_yalda_days_left(): int
  */
 function kidara_yalda_ids(): array
 {
-    $c = get_transient('kidara_yalda_ids_v1');
+    $c = get_transient('kidara_yalda_ids_v2');
     if (is_array($c)) return $c;
     global $wpdb;
-    $instock = "EXISTS (SELECT 1 FROM {$wpdb->wc_product_meta_lookup} l WHERE l.product_id = p.ID AND l.stock_status = 'instock')";
-    $yalda = $wpdb->get_col("SELECT DISTINCT p.ID FROM {$wpdb->posts} p
-        LEFT JOIN {$wpdb->term_relationships} tr ON tr.object_id = p.ID
-        LEFT JOIN {$wpdb->term_taxonomy} tt ON tt.term_taxonomy_id = tr.term_taxonomy_id AND tt.taxonomy = 'product_tag'
-        LEFT JOIN {$wpdb->terms} t ON t.term_id = tt.term_id
-        WHERE p.post_type = 'product' AND p.post_status = 'publish' AND $instock
-          AND (t.slug = 'yalda' OR p.post_title LIKE '%یلدا%')
-        ORDER BY p.post_date DESC");
-    $red = $wpdb->get_col("SELECT DISTINCT p.ID FROM {$wpdb->posts} p
-        JOIN {$wpdb->posts} v ON v.post_parent = p.ID AND v.post_type = 'product_variation' AND v.post_status = 'publish'
-        JOIN {$wpdb->postmeta} s ON s.post_id = v.ID AND s.meta_key = '_stock_status' AND s.meta_value = 'instock'
-        JOIN {$wpdb->postmeta} a ON a.post_id = v.ID AND a.meta_key LIKE 'attribute\\_%'
+    // Whole word «یلدا»/«یلدایی» only — «گیلدا» / «هیلدا» are model names, not Yalda pieces.
+    $all = array_map('intval', $wpdb->get_col("SELECT p.ID FROM {$wpdb->posts} p
         WHERE p.post_type = 'product' AND p.post_status = 'publish'
-          AND (a.meta_value LIKE '%قرمز%' OR a.meta_value LIKE '%زرشکی%' OR a.meta_value LIKE '%لاکی%' OR a.meta_value LIKE '%جگری%' OR a.meta_value LIKE '%آلبالویی%' OR a.meta_value LIKE '%اناری%')
-        ORDER BY p.post_date DESC");
-    $c = ['yalda' => array_map('intval', $yalda), 'red' => array_values(array_diff(array_map('intval', $red), array_map('intval', $yalda)))];
-    set_transient('kidara_yalda_ids_v1', $c, 30 * MINUTE_IN_SECONDS);
+          AND p.post_title REGEXP '(^|[[:space:]\x{200C}])یلدا'
+        ORDER BY p.post_date DESC"));
+    $in = array_map('intval', $wpdb->get_col("SELECT product_id FROM {$wpdb->wc_product_meta_lookup} WHERE stock_status = 'instock'"));
+    kidara_yalda_sync_tag($all);
+    $c = ['yalda' => array_values(array_intersect($all, $in)), 'red' => []];
+    set_transient('kidara_yalda_ids_v2', $c, 30 * MINUTE_IN_SECONDS);
     return $c;
+}
+
+/** Keep the listing tag equal to the set of Yalda-named products. */
+function kidara_yalda_sync_tag(array $ids): void
+{
+    $t = get_term_by('slug', KIDARA_YALDA_TAG, 'product_tag');
+    // Term descriptions are saved through the strict kses filter (drops <p>/<h3>) → write ours unfiltered, once.
+    $kd_kses = remove_filter('pre_term_description', 'wp_filter_kses');
+    if (!$t) {
+        $r = wp_insert_term('لباس یلدایی بچگانه', 'product_tag', ['slug' => KIDARA_YALDA_TAG, 'description' => kidara_yalda_seo_text()]);
+        $t = is_wp_error($r) ? null : get_term($r['term_id'], 'product_tag');
+    } elseif (strpos((string) $t->description, '<h3') === false) {
+        wp_update_term($t->term_id, 'product_tag', ['description' => kidara_yalda_seo_text()]);
+    }
+    if ($kd_kses) add_filter('pre_term_description', 'wp_filter_kses');
+    if (!$t) return;
+    $now = array_map('intval', get_objects_in_term($t->term_id, 'product_tag'));
+    foreach (array_diff($ids, $now) as $id) wp_set_object_terms($id, (int) $t->term_id, 'product_tag', true);
+    foreach (array_diff($now, $ids) as $id) wp_remove_object_terms($id, (int) $t->term_id, 'product_tag');
+}
+
+function kidara_yalda_seo_text(): string
+{
+    return '<p>شب یلدا، بلندترین شب سال، بهانه‌ای است برای دور هم جمع شدن، انار و هندوانه و قصه‌های مادربزرگ. بچه‌ها بیشتر از همه منتظر این شب‌اند و دوست دارند لباسی بپوشند که با حال‌وهوای جشن جور باشد. در این بخش، لباس‌های یلدایی بچگانهٔ کیدارا را یک‌جا گذاشته‌ایم: پیراهن و سارافون دخترانه، ست بلوز و شلوار، کت و دامن و ست‌های چندتکهٔ مجلسی، بیشتر در رنگ‌های قرمز و اناری و با طرح‌هایی که حس شب چله را دارند.</p>'
+        . '<h3>انتخاب لباس یلدایی برای کودک</h3>'
+        . '<p>شب یلدا معمولاً شبی طولانی است و بچه‌ها ساعت‌ها بازی می‌کنند، پس راحتی لباس به‌اندازهٔ زیبایی‌اش مهم است. پارچهٔ نرم، دوخت تمیز و آستین و کمری که دست‌وپای کودک را نگیرد، لباس را برای کل شب قابل‌پوشیدن می‌کند. اگر مهمانی در خانهٔ گرم برگزار می‌شود، پیراهن یا بلوز نازک‌تر انتخاب کنید و برای رفت‌وآمد در هوای سرد آذرماه، یک کت یا ژاکت روی آن بپوشانید.</p>'
+        . '<h3>راهنمای سایز</h3>'
+        . '<p>برای بیشتر محصولات، جدول اندازه‌ها در صفحهٔ محصول با دکمهٔ «راهنمای سایز» در دسترس است. اندازه‌های جدول را با یکی از لباس‌های فعلی کودک مقایسه کنید و اگر بین دو سایز مردد بودید، سایز بزرگ‌تر را بردارید تا راحت‌تر باشد و فصل بعد هم اندازه بماند.</p>';
 }
 
 function kidara_yalda_url(): string
 {
-    return add_query_arg('yalda', '1', wc_get_page_permalink('shop'));
+    $l = get_term_link(KIDARA_YALDA_TAG, 'product_tag');
+    return is_wp_error($l) ? home_url('/') : $l;
 }
-
-function kidara_yalda_is_listing(): bool
-{
-    return !empty($_GET['yalda']) && function_exists('is_shop') && is_shop();
-}
-
-// Listing: /shop/?yalda=1
-add_action('pre_get_posts', function (WP_Query $q) {
-    if (is_admin() || !$q->is_main_query() || empty($_GET['yalda']) || !kidara_yalda_active()) return;
-    if (!$q->is_post_type_archive('product') && (int) $q->get('page_id') !== wc_get_page_id('shop')) return;
-    $ids = kidara_yalda_ids();
-    $q->set('post__in', array_merge($ids['yalda'], $ids['red']) ?: [0]);
-    $q->set('orderby', 'post__in');                           // Yalda pieces first, then red ones
-});
-add_filter('woocommerce_page_title', fn($t) => kidara_yalda_is_listing() ? 'لباس شب یلدا' : $t);
-add_filter('pre_get_document_title', fn($t) => kidara_yalda_is_listing() && kidara_yalda_active() ? 'لباس شب یلدا بچگانه | کیدارا' : $t, 20);
 
 function kidara_yalda_storefront(): bool
 {
@@ -92,17 +98,30 @@ add_filter('body_class', function ($c) {
     return $c;
 });
 
+/** Small hand-drawn Yalda icons for the bar (inline SVG, no extra requests). */
+function kidara_yalda_icon(string $k): string
+{
+    $svg = [
+        'melon' => '<svg viewBox="0 0 34 20" width="30" height="18" aria-hidden="true"><path d="M2 3a15 15 0 0 0 30 0z" fill="#5c9a46"/><path d="M4.2 3a12.8 12.8 0 0 0 25.6 0z" fill="#f6f1d9"/><path d="M5.6 3a11.4 11.4 0 0 0 22.8 0z" fill="#e8484f"/><g fill="#3a2a2a"><ellipse cx="11" cy="7" rx="1" ry="1.5" transform="rotate(-20 11 7)"/><ellipse cx="17" cy="9.5" rx="1" ry="1.5"/><ellipse cx="23" cy="7" rx="1" ry="1.5" transform="rotate(20 23 7)"/><ellipse cx="14" cy="12.5" rx=".9" ry="1.3" transform="rotate(-10 14 12.5)"/><ellipse cx="20" cy="12.5" rx=".9" ry="1.3" transform="rotate(10 20 12.5)"/></g></svg>',
+        'pom'   => '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9.5 4.5 10.6 2l1.4 1.8L13.4 2l1.1 2.5" fill="none" stroke="#a8323f" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="8.5" fill="#c0392b"/><path d="M7.5 11.5a5 5 0 0 1 3.5-3.6" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></svg>',
+        'dress' => '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 2.5h2l1 1.6 1-1.6h2l-.6 4.2 1.4 1.4L19.5 21h-15L8.2 8.1l1.4-1.4z" fill="#f3b6bf" stroke="#c46b78" stroke-width="1.1" stroke-linejoin="round"/><path d="M8.6 9.2h6.8" stroke="#c46b78" stroke-width="1.1"/><circle cx="12" cy="14.5" r="1" fill="#fff"/><circle cx="9.5" cy="17.5" r=".8" fill="#fff"/><circle cx="14.6" cy="17.6" r=".8" fill="#fff"/></svg>',
+        'body'  => '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 3h8l4 3.5-2.4 2.8L16 8v7.5l-2.2 3.3h-3.6L8 15.5V8L6.4 9.3 4 6.5z" fill="#fbe3a6" stroke="#c99a3a" stroke-width="1.1" stroke-linejoin="round"/><path d="M10 3a2 2 0 0 0 4 0" fill="none" stroke="#c99a3a" stroke-width="1.1"/><circle cx="12" cy="11" r=".9" fill="#c99a3a"/><circle cx="12" cy="13.6" r=".9" fill="#c99a3a"/></svg>',
+    ];
+    return $svg[$k] ?? '';
+}
+
 // Top bar.
 add_action('wp_body_open', function () {
-    if (!kidara_yalda_storefront()) return;
-    $days = kidara_yalda_days_left();
+    if (!kidara_yalda_storefront() || !kidara_yalda_ids()['yalda']) return;
     ?>
     <div class="kd-yb" role="region" aria-label="یلدا">
         <a class="kd-yb__in" href="<?= esc_url(kidara_yalda_url()) ?>">
-            <span class="kd-yb__dot" aria-hidden="true"></span>
-            <span class="kd-yb__t">لباس شب یلدا<span class="kd-yb__sub"> · سفارش تا <?= esc_html(KIDARA_YALDA_ORDER_BY) ?>، تحویل پیش از یلدا</span></span>
-            <?php if ($days > 0) : ?><span class="kd-yb__d"><?= esc_html(kidara_fa((string) $days)) ?> روز مانده</span><?php endif; ?>
-            <span class="kd-yb__go">ببینید ←</span>
+            <span class="kd-yb__ic kd-yb__ic--side"><?= kidara_yalda_icon('dress') ?></span>
+            <span class="kd-yb__ic"><?= kidara_yalda_icon('melon') ?></span>
+            <span class="kd-yb__t">لباس یلدا برای کوچولوی شما</span>
+            <span class="kd-yb__ic"><?= kidara_yalda_icon('pom') ?></span>
+            <span class="kd-yb__ic kd-yb__ic--side"><?= kidara_yalda_icon('body') ?></span>
+            <span class="kd-yb__go">ببینید</span>
         </a>
     </div>
     <?php
@@ -114,15 +133,14 @@ add_action('wp_footer', function () {
     $current = get_queried_object_id();
     $ids = kidara_yalda_ids();
     if (in_array($current, $ids['yalda'], true)) return;          // already looking at a Yalda piece
-    $pick = array_slice(array_values(array_diff($ids['yalda'], [$current])), 0, 8);
-    $pick = array_merge($pick, array_slice(array_values(array_diff($ids['red'], [$current])), 0, 12 - count($pick)));
-    if (count($pick) < 3) return;
+    $pick = array_slice(array_values(array_diff($ids['yalda'], [$current])), 0, 12);
+    if (count($pick) < 2) return;
     ?>
     <dialog id="kd-yalda" class="kd-yp" tabindex="-1" aria-labelledby="kd-yalda-title" data-yalda-popup>
         <div class="kd-yp__head">
             <div>
-                <h2 id="kd-yalda-title" class="kd-yp__title">برای شب یلدا</h2>
-                <p class="kd-yp__sub">سفارش تا <?= esc_html(KIDARA_YALDA_ORDER_BY) ?>، پیش از یلدا به دستتان می‌رسد.</p>
+                <h2 id="kd-yalda-title" class="kd-yp__title"><?= kidara_yalda_icon('melon') ?> لباس یلدا برای کوچولوی شما</h2>
+                <p class="kd-yp__sub">پیراهن، ست و لباس‌های یلدایی برای جشن شب چله</p>
             </div>
             <button type="button" class="kd-yp__x" data-yalda-close aria-label="بستن"><?= kidara_icon('x', 'text-[18px]') ?></button>
         </div>
@@ -134,7 +152,7 @@ add_action('wp_footer', function () {
                 <a class="kd-yp__card" href="<?= esc_url(get_permalink($pid)) ?>">
                     <span class="kd-yp__img"><?php if ($img) : ?><img src="<?= esc_url($img) ?>" alt="<?= esc_attr($p->get_name()) ?>" loading="lazy" decoding="async"><?php endif; ?></span>
                     <span class="kd-yp__name"><?= esc_html($p->get_name()) ?></span>
-                    <span class="kd-yp__price"><?= $p->get_price_html() ?></span>
+                    <span class="kd-yp__price"><?= $p->is_type('variable') && $p->get_variation_price('min', true) !== $p->get_variation_price('max', true) ? 'از ' . wc_price($p->get_variation_price('min', true)) : $p->get_price_html() ?></span>
                 </a>
             <?php endforeach; ?>
         </div>

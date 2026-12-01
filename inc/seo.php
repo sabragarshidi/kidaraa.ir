@@ -175,6 +175,7 @@ add_filter('pre_get_document_title', function ($title) {
     if (is_tax('product_tag')) {
         $t = get_queried_object();
         if ($t instanceof WP_Term && $t->slug === 'autumn-winter') return 'لباس پاییزی و زمستانی بچگانه دخترانه و پسرانه' . $suffix . ' | ' . $brand;
+        if ($t instanceof WP_Term && defined('KIDARA_YALDA_TAG') && $t->slug === sanitize_title(KIDARA_YALDA_TAG)) return 'لباس یلدایی بچگانه | لباس شب یلدا دخترانه و پسرانه' . $suffix . ' | ' . $brand;
         if ($t instanceof WP_Term) return kidara_seo_kw_name($t->name, []) . $suffix . ' | ' . $brand;
     }
     return $title;

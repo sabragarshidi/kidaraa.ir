@@ -103,6 +103,10 @@ function kidara_yalda_icon(string $k): string
 {
     $svg = [
         'melon' => '<svg viewBox="0 0 34 20" width="30" height="18" aria-hidden="true"><path d="M2 3a15 15 0 0 0 30 0z" fill="#5c9a46"/><path d="M4.2 3a12.8 12.8 0 0 0 25.6 0z" fill="#f6f1d9"/><path d="M5.6 3a11.4 11.4 0 0 0 22.8 0z" fill="#e8484f"/><g fill="#3a2a2a"><ellipse cx="11" cy="7" rx="1" ry="1.5" transform="rotate(-20 11 7)"/><ellipse cx="17" cy="9.5" rx="1" ry="1.5"/><ellipse cx="23" cy="7" rx="1" ry="1.5" transform="rotate(20 23 7)"/><ellipse cx="14" cy="12.5" rx=".9" ry="1.3" transform="rotate(-10 14 12.5)"/><ellipse cx="20" cy="12.5" rx=".9" ry="1.3" transform="rotate(10 20 12.5)"/></g></svg>',
+        'pomhalf' => '<svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path d="M26 7l3-5 3 4 3-4 3 5" fill="none" stroke="#b02e38" stroke-width="2.4" stroke-linejoin="round"/><circle cx="32" cy="36" r="26" fill="#c8323d"/><circle cx="32" cy="36" r="21" fill="#f6d7c8"/><g fill="#d62f3f"><circle cx="24" cy="28" r="3.2"/><circle cx="32" cy="25" r="3.2"/><circle cx="40" cy="28" r="3.2"/><circle cx="20" cy="36" r="3.2"/><circle cx="28" cy="34" r="3.2"/><circle cx="36" cy="34" r="3.2"/><circle cx="44" cy="36" r="3.2"/><circle cx="24" cy="43" r="3.2"/><circle cx="32" cy="42" r="3.2"/><circle cx="40" cy="43" r="3.2"/><circle cx="28" cy="50" r="3"/><circle cx="36" cy="50" r="3"/></g><g fill="#fff" opacity=".55"><circle cx="23" cy="27" r="1"/><circle cx="31" cy="24" r="1"/><circle cx="35" cy="33" r="1"/><circle cx="31" cy="41" r="1"/></g></svg>',
+        'melonbig' => '<svg viewBox="0 0 70 40" width="66" height="38" aria-hidden="true"><path d="M2 4a33 33 0 0 0 66 0z" fill="#3f8f3a"/><path d="M5 4a30 30 0 0 0 60 0z" fill="#9fd07a"/><path d="M7.5 4a27.5 27.5 0 0 0 55 0z" fill="#fbf1d6"/><path d="M10 4a25 25 0 0 0 50 0z" fill="#ef4a52"/><g fill="#2b1b1b"><ellipse cx="22" cy="12" rx="1.6" ry="2.4" transform="rotate(-25 22 12)"/><ellipse cx="35" cy="17" rx="1.6" ry="2.4"/><ellipse cx="48" cy="12" rx="1.6" ry="2.4" transform="rotate(25 48 12)"/><ellipse cx="28" cy="22" rx="1.5" ry="2.2" transform="rotate(-12 28 22)"/><ellipse cx="42" cy="22" rx="1.5" ry="2.2" transform="rotate(12 42 22)"/></g></svg>',
+        'pomsmall' => '<svg viewBox="0 0 24 26" width="24" height="26" aria-hidden="true"><path d="M9 5l1.3-3 1.7 2.3L13.7 2 15 5" fill="none" stroke="#b02e38" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="15" r="10" fill="#d23a44"/><path d="M7 12a6 6 0 0 1 4-4" stroke="#fff" stroke-opacity=".5" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>',
+        'arrow' => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
         'pom'   => '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9.5 4.5 10.6 2l1.4 1.8L13.4 2l1.1 2.5" fill="none" stroke="#a8323f" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="8.5" fill="#c0392b"/><path d="M7.5 11.5a5 5 0 0 1 3.5-3.6" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></svg>',
         'dress' => '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M9 2.5h2l1 1.6 1-1.6h2l-.6 4.2 1.4 1.4L19.5 21h-15L8.2 8.1l1.4-1.4z" fill="#f3b6bf" stroke="#c46b78" stroke-width="1.1" stroke-linejoin="round"/><path d="M8.6 9.2h6.8" stroke="#c46b78" stroke-width="1.1"/><circle cx="12" cy="14.5" r="1" fill="#fff"/><circle cx="9.5" cy="17.5" r=".8" fill="#fff"/><circle cx="14.6" cy="17.6" r=".8" fill="#fff"/></svg>',
         'body'  => '<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M8 3h8l4 3.5-2.4 2.8L16 8v7.5l-2.2 3.3h-3.6L8 15.5V8L6.4 9.3 4 6.5z" fill="#fbe3a6" stroke="#c99a3a" stroke-width="1.1" stroke-linejoin="round"/><path d="M10 3a2 2 0 0 0 4 0" fill="none" stroke="#c99a3a" stroke-width="1.1"/><circle cx="12" cy="11" r=".9" fill="#c99a3a"/><circle cx="12" cy="13.6" r=".9" fill="#c99a3a"/></svg>',
@@ -115,10 +119,16 @@ add_action('wp_body_open', function () {
     if (!kidara_yalda_storefront() || !kidara_yalda_ids()['yalda']) return;
     ?>
     <div class="kd-yb" role="region" aria-label="یلدا">
-        <div class="kd-yb__in">
-            <span class="kd-yb__msg">لباس یلدا برای کوچولوی شما</span>
-            <a class="kd-yb__btn" href="<?= esc_url(kidara_yalda_url()) ?>">دیدن محصولات</a>
-        </div>
+        <span class="kd-yb__art kd-yb__art--r"><?= kidara_yalda_icon('pomhalf') ?></span>
+        <span class="kd-yb__art kd-yb__art--r2"><?= kidara_yalda_icon('pomsmall') ?></span>
+        <span class="kd-yb__art kd-yb__art--l"><?= kidara_yalda_icon('melonbig') ?></span>
+        <span class="kd-yb__art kd-yb__art--l2"><?= kidara_yalda_icon('pomsmall') ?></span>
+        <a class="kd-yb__in" href="<?= esc_url(kidara_yalda_url()) ?>">
+            <span class="kd-yb__title">یلدای کوچولوها</span>
+            <span class="kd-yb__sep" aria-hidden="true"></span>
+            <span class="kd-yb__sub">لباس یلدا برای کوچولوی شما</span>
+            <span class="kd-yb__btn">دیدن محصولات<?= kidara_yalda_icon('arrow') ?></span>
+        </a>
     </div>
     <?php
 }, 1);

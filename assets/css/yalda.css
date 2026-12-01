@@ -1,16 +1,33 @@
 /* Yalda campaign (inc/yalda.php): fixed top bar + product-page popup. */
-:root { --kd-yb-h: 40px; --kd-yalda: #8c1d2c; }
+:root { --kd-yb-h: 44px; --kd-yalda: #8c1d2c; }
 
-/* ---------- top bar ---------- */
-.kd-yb { position: fixed; top: 0; inset-inline: 0; z-index: 9999; height: var(--kd-yb-h); background-color: #fdeee9; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='40' viewBox='0 0 140 40'%3E %3Cg opacity='.55'%3E %3Cg transform='translate(6 6) rotate(-14 13 8)'%3E%3Cpath d='M0 2a13 13 0 0 0 26 0z' fill='%237fb069'/%3E%3Cpath d='M2 2a11 11 0 0 0 22 0z' fill='%23fbf3dc'/%3E%3Cpath d='M3.2 2a9.8 9.8 0 0 0 19.6 0z' fill='%23ef6f75'/%3E%3Cg fill='%234a2c2c'%3E%3Ccircle cx='9' cy='6' r='.9'/%3E%3Ccircle cx='13' cy='8.5' r='.9'/%3E%3Ccircle cx='17' cy='6' r='.9'/%3E%3C/g%3E%3C/g%3E %3Cg transform='translate(52 12)'%3E%3Cpath d='M6 1.2l.9-1.2.9 1.2.9-1.2.9 1.2' fill='none' stroke='%23b5404c' stroke-width='1'/%3E%3Ccircle cx='7.6' cy='9' r='7' fill='%23d9545f'/%3E%3Cpath d='M4 7.5a4 4 0 0 1 2.6-2.6' stroke='%23fff' stroke-opacity='.6' stroke-width='1' fill='none' stroke-linecap='round'/%3E%3C/g%3E %3Cg fill='%23d9545f'%3E%3Ccircle cx='40' cy='31' r='1.6'/%3E%3Ccircle cx='45' cy='34' r='1.3'/%3E%3Ccircle cx='37' cy='35' r='1.1'/%3E%3C/g%3E %3Cg transform='translate(86 4) rotate(12 13 8)'%3E%3Cpath d='M0 2a13 13 0 0 0 26 0z' fill='%237fb069'/%3E%3Cpath d='M2 2a11 11 0 0 0 22 0z' fill='%23fbf3dc'/%3E%3Cpath d='M3.2 2a9.8 9.8 0 0 0 19.6 0z' fill='%23ef6f75'/%3E%3Cg fill='%234a2c2c'%3E%3Ccircle cx='9' cy='6' r='.9'/%3E%3Ccircle cx='13' cy='8.5' r='.9'/%3E%3Ccircle cx='17' cy='6' r='.9'/%3E%3C/g%3E%3C/g%3E %3Cpath d='M78 30q3-5 7-4-1 5-7 4z' fill='%237fb069'/%3E %3Cg fill='%23d9545f'%3E%3Ccircle cx='122' cy='28' r='1.4'/%3E%3Ccircle cx='127' cy='31' r='1.1'/%3E%3C/g%3E %3Cpath d='M118 10l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z' fill='%23e8a33d'/%3E %3C/g%3E%3C/svg%3E"); background-size: 140px 40px; background-repeat: repeat-x; background-position: center; border-bottom: 1px solid #f3d3c9; }
+/* ---------- top bar: Yalda night ---------- */
+.kd-yb { position: fixed; top: 0; inset-inline: 0; z-index: 9999; height: var(--kd-yb-h); overflow: hidden;
+    background-color: #1d1838; background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22180%22 height=%2244%22 viewBox=%220 0 180 44%22%3E%3Cg fill=%22%23fff%22%3E %3Ccircle cx=%2212%22 cy=%229%22 r=%22.9%22 opacity=%22.7%22/%3E%3Ccircle cx=%2241%22 cy=%2231%22 r=%22.7%22 opacity=%22.5%22/%3E%3Ccircle cx=%2266%22 cy=%2214%22 r=%221.1%22 opacity=%22.8%22/%3E%3Ccircle cx=%2297%22 cy=%2236%22 r=%22.8%22 opacity=%22.55%22/%3E%3Ccircle cx=%22124%22 cy=%227%22 r=%22.7%22 opacity=%22.6%22/%3E%3Ccircle cx=%22151%22 cy=%2224%22 r=%221%22 opacity=%22.75%22/%3E%3Ccircle cx=%22171%22 cy=%2238%22 r=%22.6%22 opacity=%22.5%22/%3E %3Cpath d=%22M84 8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z%22 fill=%22%23ffd98a%22 opacity=%22.9%22/%3E%3Cpath d=%22M28 20l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z%22 fill=%22%23ffd98a%22 opacity=%22.8%22/%3E%3Cpath d=%22M140 34l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z%22 fill=%22%23ffd98a%22 opacity=%22.75%22/%3E %3C/g%3E%3C/svg%3E"), linear-gradient(90deg, #241c45, #1a1533 50%, #241c45); background-size: 180px 44px, auto; background-repeat: repeat-x, no-repeat; }
 .admin-bar .kd-yb { top: 32px; }
 @media (max-width: 782px) { .admin-bar .kd-yb { top: 46px; } }
-.kd-yb__in { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; height: 100%; padding: 0 12px; }
-/* soft halo so the text stays readable over the pattern */
-.kd-yb__msg { display: inline-flex; align-items: center; gap: 10px; padding: 0 14px; height: 30px; border-radius: 10px; background: rgba(253, 238, 233, .92); color: var(--kd-yalda); font-size: 13.5px; font-weight: 800; white-space: nowrap; }
-.kd-yb__btn { display: inline-flex; align-items: center; height: 28px; padding: 0 14px; border-radius: 9px; background: var(--kd-yalda); color: #fff; font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 6px rgba(140, 29, 44, .25); transition: filter .2s, transform .2s; }
-.kd-yb__btn:hover { color: #fff; filter: brightness(1.12); transform: translateY(-1px); }
-@media (max-width: 640px) { .kd-yb__in { gap: 8px; padding: 0 8px; } .kd-yb__msg { padding: 0 10px; font-size: 12.5px; } .kd-yb__btn { padding: 0 11px; font-size: 12px; } }
+.kd-yb__in { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%; padding: 0 64px; color: #fff; text-decoration: none; white-space: nowrap; }
+.kd-yb__in:hover { color: #fff; }
+.kd-yb__title { font-size: 17px; font-weight: 900; letter-spacing: -.2px; color: #fff; }
+.kd-yb__sep { width: 1px; height: 22px; background: rgba(255,255,255,.28); }
+.kd-yb__sub { font-size: 14px; font-weight: 700; color: #ffd27a; }
+.kd-yb__btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 12px; border-radius: 8px; background: #e2453f; color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(226,69,63,.35); transition: filter .2s, transform .2s; }
+.kd-yb__btn svg { width: 12px; height: 12px; }
+.kd-yb__in:hover .kd-yb__btn { filter: brightness(1.1); transform: translateX(-2px); }
+.kd-yb__art { position: absolute; z-index: 0; pointer-events: none; }
+.kd-yb__art svg { display: block; }
+.kd-yb__art--r { inset-inline-start: 18px; top: -12px; transform: rotate(-18deg); }
+.kd-yb__art--r2 { inset-inline-start: 74px; top: 20px; transform: rotate(14deg); opacity: .9; }
+.kd-yb__art--l { inset-inline-end: 14px; top: -18px; transform: rotate(16deg); }
+.kd-yb__art--l2 { inset-inline-end: 84px; top: 22px; transform: rotate(-12deg); opacity: .9; }
+@media (max-width: 900px) { .kd-yb__art--r2, .kd-yb__art--l2 { display: none; } }
+@media (max-width: 640px) {
+    .kd-yb__in { gap: 10px; padding: 0 44px; }
+    .kd-yb__sub, .kd-yb__sep { display: none; }
+    .kd-yb__title { font-size: 15px; }
+    .kd-yb__art--r { inset-inline-start: 4px; top: -14px; transform: rotate(-18deg) scale(.78); }
+    .kd-yb__art--l { inset-inline-end: 0; top: -20px; transform: rotate(16deg) scale(.78); }
+}
 
 /* push the page and every top-anchored layer below the bar */
 body.kd-has-yalda { padding-top: var(--kd-yb-h); }

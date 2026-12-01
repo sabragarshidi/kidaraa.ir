@@ -3,7 +3,7 @@
  * Dropship import from supplier WooCommerce stores (Store API — public, no auth).
  * Suppliers: Parsa Mod (parsamod.com) and Nahal (nahalbabyshop.com, autumn/winter + Yalda only).
  *
- * - Pulls in-stock clothing, price = supplier price + markup (default 25%), rounded up to 1,000 toman.
+ * - Pulls in-stock clothing, price = supplier price + markup (default 25%, at most markup_cap = 800,000 toman), rounded up to 1,000 toman.
  * - New products get the supplier's new_status (default draft) so they are reviewed before going live.
  * - After the first import only prices, stock and new variations are synced; title/description/categories/status
  *   edited in wp-admin are kept.
@@ -89,7 +89,10 @@ function kidara_ds_price(string $s, $v): int
     $v = (int) $v;
     if ($v <= 0) return 0;
     $m = (float) kidara_ds_opt($s, 'markup', 25);
-    return (int) (ceil($v * (1 + $m / 100) / 1000) * 1000);
+    $cap = (int) kidara_ds_opt($s, 'markup_cap', 800000);   // toman; 0 = no cap
+    $add = $v * $m / 100;
+    if ($cap > 0) $add = min($add, $cap);
+    return (int) (ceil(($v + $add) / 1000) * 1000);
 }
 
 /** Supplier product ids that are in stock in the queue categories, clothes only. */
@@ -755,6 +758,7 @@ function kidara_ds_admin(string $s): void
         if (isset($_POST['save'])) {
             kidara_ds_set($s, [
                 'markup'     => max(0, (float) ($_POST['markup'] ?? 25)),
+                'markup_cap' => max(0, (int) ($_POST['markup_cap'] ?? 800000)),
                 'new_status' => ($_POST['new_status'] ?? '') === 'publish' ? 'publish' : 'draft',
                 'enabled'    => !empty($_POST['enabled']),
             ]);
@@ -783,6 +787,7 @@ function kidara_ds_admin(string $s): void
             <?php wp_nonce_field($c['opt'], $nk); ?>
             <table class="form-table">
                 <tr><th>درصد سود</th><td><input type="number" step="0.5" min="0" name="markup" value="<?= esc_attr(kidara_ds_opt($s, 'markup', 25)) ?>"> ٪ روی قیمت <?= esc_html($c['name']) ?></td></tr>
+                <tr><th>سقف سود هر محصول</th><td><input type="number" step="1000" min="0" name="markup_cap" value="<?= esc_attr(kidara_ds_opt($s, 'markup_cap', 800000)) ?>"> تومان (۰ = بدون سقف)</td></tr>
                 <tr><th>وضعیت محصول جدید</th><td><select name="new_status">
                     <option value="draft" <?php selected(kidara_ds_opt($s, 'new_status', 'draft'), 'draft'); ?>>پیش‌نویس (اول بررسی کنم)</option>
                     <option value="publish" <?php selected(kidara_ds_opt($s, 'new_status', 'draft'), 'publish'); ?>>منتشر شود</option>

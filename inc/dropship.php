@@ -245,7 +245,64 @@ function kidara_ds_clean_desc(string $html): string
 {
     $html = preg_replace_callback('#<pre[^>]*>(.*?)</pre>#su', fn($m) => wpautop(trim($m[1])), $html);
     $html = preg_replace('#<a\b[^>]*>(.*?)</a>#su', '$1', $html);          // no links back to the supplier
-    return wp_kses_post(trim($html));
+    return wp_kses_post(kidara_ds_md_to_html(trim($html)));
+}
+
+/**
+ * Nahal pastes AI-written Markdown into its descriptions («### **عنوان:**», «* **x:** y», «| a | b |», «---»), which shows
+ * as raw symbols. Turn it into real HTML: h3 / ul / ol / table / p + strong. Drops the «عنوان سئو» section and the
+ * «مقدمه …» heading (its text stays as the intro). Descriptions without Markdown are returned untouched.
+ */
+function kidara_ds_md_to_html(string $html): string
+{
+    if (!preg_match('/(^|>|\n)\s*(#{2,6}\s|\*\s|\|.+\|)|\*\*[^*\n]+\*\*/u', $html)) return $html;
+    $t = preg_replace(['#<br\s*/?>\s*#i', '#</p>|</div>|</h\d>|</li>#i'], ["\n", "\n\n"], $html);
+    $t = html_entity_decode(wp_strip_all_tags($t, false), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $inline = function (string $x): string {
+        $x = esc_html(trim($x));
+        $x = preg_replace('/\*\*(.+?)\*\*/u', '<strong>$1</strong>', $x);
+        return trim(str_replace('**', '', $x));
+    };
+    $out = []; $para = []; $list = null; $items = []; $rows = []; $skip = false;
+    $flush = function () use (&$out, &$para, &$list, &$items, &$rows, $inline) {
+        if ($para) { $out[] = '<p>' . implode('<br>', array_map($inline, $para)) . '</p>'; $para = []; }
+        if ($items) { $out[] = "<$list>" . implode('', array_map(fn($i) => '<li>' . $inline($i) . '</li>', $items)) . "</$list>"; $items = []; $list = null; }
+        if ($rows) {
+            $h = array_shift($rows);
+            $tb = '<table><thead><tr>' . implode('', array_map(fn($c) => '<th>' . $inline($c) . '</th>', $h)) . '</tr></thead><tbody>';
+            foreach ($rows as $r) $tb .= '<tr>' . implode('', array_map(fn($c) => '<td>' . $inline($c) . '</td>', $r)) . '</tr>';
+            $out[] = $tb . '</tbody></table>'; $rows = [];
+        }
+    };
+    foreach (preg_split('/\R/u', $t) as $ln) {
+        $ln = trim($ln);
+        if ($ln === '' || preg_match('/^(?:[-—–_=\s]+|\*{3,})$/u', $ln)) { $flush(); continue; }
+        if (preg_match('/^#{1,6}\s*(.+)$/u', $ln, $m)) {
+            $flush();
+            $h = trim(preg_replace(['/\*\*/u', '/\s*\([A-Za-z][^)]*\)/u', '/[:：]\s*$/u'], '', $m[1]));
+            $skip = (bool) preg_match('/سئو|SEO/iu', $h);
+            if (!$skip && $h !== '' && !preg_match('/^مقدمه/u', $h)) $out[] = '<h3>' . $inline($h) . '</h3>';
+            continue;
+        }
+        if ($skip) continue;
+        if (preg_match('/^\|(.+)\|$/u', $ln, $m)) {
+            if ($para || $items) $flush();
+            $cells = array_map('trim', explode('|', $m[1]));
+            if (!preg_match('/^[\s:\-—–|]+$/u', $m[1])) $rows[] = $cells;
+            continue;
+        }
+        if ($rows) $flush();
+        if (preg_match('/^[*•\-]\s+(.+)$/u', $ln, $m) || preg_match('/^[0-9۰-۹]+[.)]\s*(.+)$/u', $ln, $m)) {
+            $kind = preg_match('/^[*•\-]/u', $ln) ? 'ul' : 'ol';
+            if ($para || ($list && $list !== $kind)) $flush();
+            $list = $kind; $items[] = $m[1];
+            continue;
+        }
+        if ($items) $flush();
+        $para[] = $ln;
+    }
+    $flush();
+    return implode("\n", $out);
 }
 
 /** "سایز: 55, رنگ: کالباسی" → ['سایز' => '55', 'رنگ' => 'کالباسی'] */

@@ -183,3 +183,10 @@ html { scroll-behavior: smooth; }
     .kd-product .kd-summary [data-size-guide-open] { display: flex; justify-content: center; gap: 8px; width: 100%; height: 48px; margin-bottom: 18px; border: 1.5px solid #719378; border-radius: 14px; background: #f3f7f3; color: #4d6b53; font-size: 15px; text-decoration: none; }
     .kd-product .kd-summary [data-size-guide-open] .kd-icon { font-size: 20px; }
 }
+
+/* description tables (Nahal Markdown converted by kidara_ds_md_to_html) */
+.kd-product .kd-prose table { width: 100%; margin: 0 0 16px; border-collapse: collapse; font-size: 13.5px; }
+.kd-product .kd-prose th, .kd-product .kd-prose td { padding: 9px 12px; border-bottom: 1px solid #eee; text-align: start; vertical-align: top; }
+.kd-product .kd-prose thead th { background: #f7f4f0; color: #222; font-weight: 700; }
+.kd-product .kd-prose td:first-child { width: 38%; color: #222; }
+.kd-product .kd-prose li { margin-bottom: 6px; }

@@ -227,8 +227,19 @@ add_filter('wp_sitemaps_posts_query_args', function ($args, $type) {
     return $args;
 }, 10, 2);
 add_filter('wp_sitemaps_taxonomies', function ($t) {
-    return array_intersect_key($t, array_flip(['product_cat']));
+    return array_intersect_key($t, array_flip(['product_cat', 'product_tag']));
 });
+// Tags are thin listings → only campaign tags with their own landing text (Yalda) go into the sitemap.
+add_filter('wp_sitemaps_taxonomies_query_args', function ($args, $tax) {
+    if ($tax !== 'product_tag') return $args;
+    $keep = [];
+    if (defined('KIDARA_YALDA_TAG') && function_exists('kidara_yalda_active') && kidara_yalda_active()) {
+        $t = get_term_by('slug', KIDARA_YALDA_TAG, 'product_tag');
+        if ($t) $keep[] = (int) $t->term_id;
+    }
+    $args['include'] = $keep ?: [0];
+    return $args;
+}, 10, 2);
 // Parent categories hold no products directly but list their children's — keep them.
 add_filter('wp_sitemaps_taxonomies_query_args', function ($args, $tax) {
     if ($tax === 'product_cat') {

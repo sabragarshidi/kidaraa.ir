@@ -45,6 +45,23 @@ add_filter('wc_is_block_theme', '__return_false');
 add_filter('use_block_template_for_woocommerce', '__return_false');
 add_filter('woocommerce_enqueue_styles', '__return_empty_array');
 
+add_filter('pre_option_woocommerce_checkout_phone_field', function () {
+    return 'required';
+});
+
+add_filter('woocommerce_default_address_fields', function ($fields) {
+    $fields['postcode']['required'] = false;
+    return $fields;
+});
+
+// Keep the postcode optional when WooCommerce reapplies the selected country's rules.
+add_filter('woocommerce_get_country_locale', function ($locales) {
+    foreach ($locales as &$fields) {
+        $fields['postcode']['required'] = false;
+    }
+    return $locales;
+}, 100);
+
 // Template routing for WooCommerce + inner pages (templates live in woocommerce/ and template-parts/)
 add_filter('template_include', function ($t) {
     if (function_exists('is_woocommerce')) {

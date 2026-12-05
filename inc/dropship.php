@@ -305,6 +305,40 @@ function kidara_ds_md_to_html(string $html): string
     return implode("\n", $out);
 }
 
+/** «طرح 2» / «طرح دو سایز1» → «طرح2» / «طرحدو»; '' when the variation has no design. */
+function kidara_ds_design_key(array $attrs): string
+{
+    foreach ($attrs as $val) {
+        if (preg_match('/طرح\s*[^\s,]+/u', (string) $val, $m)) return preg_replace('/\s+/u', '', $m[0]);
+    }
+    return '';
+}
+
+/**
+ * Designs whose supplier photo is missing or shared with another design → the buyer can't see what they'd get.
+ * Only when the product has 2+ designs. Returns [designKey => true].
+ */
+function kidara_ds_ambiguous_designs(array $vars, array $parsed): array
+{
+    $srcs = [];
+    foreach ($vars as $v) {
+        $d = kidara_ds_design_key($parsed[(int) $v['id']] ?? []);
+        if ($d === '') continue;
+        $src = (string) ($v['images'][0]['src'] ?? '');
+        $srcs[$d][$src] = true;
+    }
+    if (count($srcs) < 2) return [];
+    $users = [];
+    foreach ($srcs as $d => $set) foreach ($set as $src => $_) $users[$src][$d] = true;
+    $amb = [];
+    foreach ($srcs as $d => $set) {
+        foreach ($set as $src => $_) {
+            if ($src === '' || count($users[$src]) > 1) { $amb[$d] = true; break; }
+        }
+    }
+    return $amb;
+}
+
 /** "سایز: 55, رنگ: کالباسی" → ['سایز' => '55', 'رنگ' => 'کالباسی'] */
 function kidara_ds_parse_variation($v): array
 {
@@ -490,14 +524,24 @@ function kidara_ds_sync_product(string $s, int $sid): string
     // Attributes (local, non-taxonomy) from all variations, keeping the supplier's order.
     $parsed = [];
     $opts = [];
+    foreach ($vars as $v) $parsed[(int) $v['id']] = kidara_ds_parse_variation($v['variation'] ?? '');
+    // Designs the customer can't tell apart (no own photo) are not offered; if none can be told apart the product goes draft.
+    $amb = kidara_ds_ambiguous_designs($vars, $parsed);
+    if ($amb) $product->update_meta_data('_kd_design_amb', implode('، ', array_keys($amb))); else $product->delete_meta_data('_kd_design_amb');
     foreach ($vars as $v) {
-        $a = kidara_ds_parse_variation($v['variation'] ?? '');
-        $parsed[(int) $v['id']] = $a;
+        $a = $parsed[(int) $v['id']];
         if (empty($v['is_in_stock'])) continue;             // sold-out sizes/colours are not offered
+        if (isset($amb[kidara_ds_design_key($a)])) continue;
         foreach ($a as $k => $val) $opts[$k][$val] = true;
     }
     if (!$opts) {                                           // nothing left to sell
-        if (!$is_new) { $product->set_stock_status('outofstock'); $product->save(); kidara_ds_visibility($s, $product); }
+        if (!$is_new) {
+            foreach ($product->get_children() as $cid) {
+                $cv = wc_get_product($cid);
+                if ($cv && $cv->get_status() !== 'private') { $cv->set_stock_status('outofstock'); $cv->set_status('private'); $cv->save(); }
+            }
+            $product->set_stock_status('outofstock'); $product->save(); kidara_ds_visibility($s, $product);
+        }
         else wp_delete_post($product->get_id(), true);
         return $is_new ? 'skip' : 'updated';
     }
@@ -535,7 +579,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (!$var) continue;
         $reg = kidara_ds_price($s, $v['prices']['regular_price'] ?? 0);
         $sale = kidara_ds_price($s, $v['prices']['sale_price'] ?? 0);
-        $in = !empty($v['is_in_stock']) && $reg;
+        $in = !empty($v['is_in_stock']) && $reg && !isset($amb[kidara_ds_design_key($parsed[$vid])]);
         if (!$in && !isset($have[$vid])) continue;          // never create sold-out options
         $a = [];
         foreach ($parsed[$vid] as $k => $val) $a[sanitize_title($k)] = $val;
@@ -792,8 +836,10 @@ if (is_admin()) {
     add_action('add_meta_boxes_product', function ($post) {
         $src = kidara_product_source((int) $post->ID);
         if (!$src) return;
-        add_meta_box('kd-src', 'منبع محصول', function () use ($src) {
+        add_meta_box('kd-src', 'منبع محصول', function () use ($src, $post) {
             echo '<p style="margin:0">' . kidara_source_html($src, true) . '</p>';
+            $amb = get_post_meta($post->ID, '_kd_design_amb', true);
+            if ($amb) echo '<p style="color:#b32d2e">عرضه نمی‌شود (تأمین‌کننده برای این طرح‌ها عکس جدا ندارد): ' . esc_html($amb) . '</p>';
         }, 'product', 'side', 'high');
     });
 

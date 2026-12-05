@@ -62,6 +62,14 @@ add_filter('woocommerce_get_country_locale', function ($locales) {
     return $locales;
 }, 100);
 
+// Checkout: say up front that the button leads to the bank page (buyers bounced off it within seconds).
+add_filter('woocommerce_order_button_text', function () {
+    return 'پرداخت و ثبت سفارش';
+});
+add_action('woocommerce_review_order_after_submit', function () {
+    echo '<p class="kd-pay-hint" style="margin:10px 0 0;text-align:center;font-size:12.5px;line-height:1.9;color:#6b6b6b">با زدن این دکمه به درگاه امن بانک سامان منتقل می‌شوید و با کارت بانکی پرداخت می‌کنید.</p>';
+});
+
 // Template routing for WooCommerce + inner pages (templates live in woocommerce/ and template-parts/)
 add_filter('template_include', function ($t) {
     if (function_exists('is_woocommerce')) {

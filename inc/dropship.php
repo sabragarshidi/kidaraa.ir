@@ -305,6 +305,35 @@ function kidara_ds_md_to_html(string $html): string
     return implode("\n", $out);
 }
 
+/** Supplier stock count from the Store API («add_to_cart.maximum»; 9999 = not tracked) → null when unknown/unlimited. */
+function kidara_ds_stock_qty(array $item): ?int
+{
+    $max = (int) ($item['add_to_cart']['maximum'] ?? 0);
+    if ($max <= 0 || $max >= 9999) return null;
+    return $max;
+}
+
+/** Sold out regardless of a tracked count (set_stock_status alone is ignored while manage_stock is on). */
+function kidara_ds_soldout(WC_Product $p): void
+{
+    $p->set_manage_stock(false);
+    $p->set_stock_status('outofstock');
+}
+
+/** Mirror the supplier's stock: a real count when the supplier tracks one (so nobody can buy 3 of the last 1), else unlimited. */
+function kidara_ds_apply_stock(WC_Product $p, array $item, bool $in): void
+{
+    $qty = $in ? kidara_ds_stock_qty($item) : null;
+    if ($qty) {
+        $p->set_manage_stock(true);
+        $p->set_stock_quantity($qty);
+        $p->set_backorders('no');
+    } else {
+        $p->set_manage_stock(false);
+        $p->set_stock_status($in ? 'instock' : 'outofstock');
+    }
+}
+
 /** «طرح 2» / «طرح دو سایز1» → «طرح2» / «طرحدو»; '' when the variation has no design. */
 function kidara_ds_design_key(array $attrs): string
 {
@@ -503,9 +532,9 @@ function kidara_ds_sync_product(string $s, int $sid): string
     if (!$vars && !$is_new && $product->is_type('variable')) {   // supplier dropped every variation → sold out
         foreach ($product->get_children() as $cid) {
             $v = wc_get_product($cid);
-            if ($v && $v->get_status() !== 'private') { $v->set_stock_status('outofstock'); $v->set_status('private'); $v->save(); }
+            if ($v && $v->get_status() !== 'private') { kidara_ds_soldout($v); $v->set_status('private'); $v->save(); }
         }
-        $product->set_stock_status('outofstock');
+        kidara_ds_soldout($product);
         $product->save();
         kidara_ds_visibility($s, $product);
         return 'updated';
@@ -515,7 +544,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $sale = kidara_ds_price($s, $p['prices']['sale_price'] ?? 0);
         $product->set_regular_price((string) $reg);
         $product->set_sale_price($sale && $sale < $reg ? (string) $sale : '');
-        $product->set_stock_status(!empty($p['is_in_stock']) && $reg ? 'instock' : 'outofstock');
+        kidara_ds_apply_stock($product, $p, !empty($p['is_in_stock']) && $reg);
         $product->save();
         kidara_ds_visibility($s, $product);
         return $is_new ? 'new' : 'updated';
@@ -538,9 +567,9 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (!$is_new) {
             foreach ($product->get_children() as $cid) {
                 $cv = wc_get_product($cid);
-                if ($cv && $cv->get_status() !== 'private') { $cv->set_stock_status('outofstock'); $cv->set_status('private'); $cv->save(); }
+                if ($cv && $cv->get_status() !== 'private') { kidara_ds_soldout($cv); $cv->set_status('private'); $cv->save(); }
             }
-            $product->set_stock_status('outofstock'); $product->save(); kidara_ds_visibility($s, $product);
+            kidara_ds_soldout($product); $product->save(); kidara_ds_visibility($s, $product);
         }
         else wp_delete_post($product->get_id(), true);
         return $is_new ? 'skip' : 'updated';
@@ -595,15 +624,14 @@ function kidara_ds_sync_product(string $s, int $sid): string
         }
         $var->set_regular_price((string) $reg);
         $var->set_sale_price($sale && $sale < $reg ? (string) $sale : '');
-        $var->set_manage_stock(false);
-        $var->set_stock_status($in ? 'instock' : 'outofstock');
+        kidara_ds_apply_stock($var, $v, (bool) $in);
         $var->set_status($in ? 'publish' : 'private');      // private = disabled, hidden from the size/colour picker
         $var->save();
     }
     foreach ($have as $sv => $cid) {                        // variations the supplier removed → disabled
         if (isset($seen[$sv])) continue;
         $var = wc_get_product($cid);
-        if ($var && $var->get_status() !== 'private') { $var->set_stock_status('outofstock'); $var->set_status('private'); $var->save(); }
+        if ($var && $var->get_status() !== 'private') { kidara_ds_soldout($var); $var->set_status('private'); $var->save(); }
     }
     kidara_ds_visibility($s, $product);
     WC_Product_Variable::sync($product->get_id());
@@ -645,9 +673,9 @@ function kidara_ds_mark_gone(string $s, array $live): int
         if (!$p || $p->get_stock_status() === 'outofstock') continue;
         foreach ($p->get_children() as $cid) {
             $v = wc_get_product($cid);
-            if ($v) { $v->set_stock_status('outofstock'); $v->set_status('private'); $v->save(); }
+            if ($v) { kidara_ds_soldout($v); $v->set_status('private'); $v->save(); }
         }
-        $p->set_stock_status('outofstock');
+        kidara_ds_soldout($p);
         $p->save();
         kidara_ds_visibility($s, $p);
         $n++;
@@ -751,6 +779,47 @@ function kidara_source_html(?array $src, bool $long = false): string
     $ids = 'کد محصول ' . esc_html($src['id']) . ($src['vid'] ? ' · کد تنوع ' . esc_html($src['vid']) : '');
     return 'تأمین‌کننده: <b>' . $link . '</b> <span style="color:#777">(' . $ids . ')</span>';
 }
+
+/**
+ * Live supplier stock for one product/variation (Store API, 2-min cache). null = supplier unreachable → don't block the sale.
+ */
+function kidara_ds_live(string $s, int $sid): ?array
+{
+    $key = "kd_live_{$s}_{$sid}";
+    $c = get_transient($key);
+    if (is_array($c)) return $c ?: null;
+    $r = wp_remote_get(kidara_ds_api($s) . '/' . $sid, ['timeout' => 12, 'user-agent' => 'Mozilla/5.0 (KidaraSync; +https://kidaraa.ir)']);
+    $d = !is_wp_error($r) && wp_remote_retrieve_response_code($r) === 200 ? json_decode(wp_remote_retrieve_body($r), true) : null;
+    $ok = is_array($d) && !empty($d['id']);
+    set_transient($key, $ok ? $d : [], $ok ? 120 : 30);
+    return $ok ? $d : null;
+}
+
+// Placing an order: re-check every dropship line against the supplier right now (synced stock can be hours old).
+add_action('woocommerce_after_checkout_validation', function ($data, $errors) {
+    if (!WC()->cart) return;
+    foreach (WC()->cart->get_cart() as $line) {
+        $pid = (int) $line['product_id'];
+        $vid = (int) ($line['variation_id'] ?? 0);
+        foreach (kidara_suppliers() as $s => $c) {
+            $sid = (int) get_post_meta($vid ?: $pid, $c['meta'] . ($vid ? '_vid' : '_id'), true);
+            if (!$sid) continue;
+            $live = kidara_ds_live($s, $sid);
+            if (!$live) break;
+            $local = wc_get_product($vid ?: $pid);
+            $name = $local ? wp_strip_all_tags($local->get_name()) : '';
+            $max = kidara_ds_stock_qty($live);
+            if (empty($live['is_in_stock'])) {
+                if ($local) { kidara_ds_soldout($local); $local->save(); }
+                $errors->add('kd_stock', sprintf('«%s» همین الان ناموجود شد. لطفاً آن را از سبد خرید حذف کنید.', $name));
+            } elseif ($max !== null && (int) $line['quantity'] > $max) {
+                if ($local) { $local->set_manage_stock(true); $local->set_stock_quantity($max); $local->set_backorders('no'); $local->save(); }
+                $errors->add('kd_stock', sprintf('از «%s» فقط %s عدد موجود است. لطفاً تعداد را در سبد خرید کم کنید.', $name, number_format_i18n($max)));
+            }
+            break;
+        }
+    }
+}, 20, 2);
 
 // Snapshot on every new order line (hidden meta, «_» prefix → never shown to the customer or in emails).
 add_action('woocommerce_new_order_item', function ($item_id, $item) {

@@ -17,5 +17,12 @@ $img = wp_get_attachment_image_url($product->get_image_id(), 'woocommerce_thumbn
 <!-- mobile: button on the right, price on the left -->
 <div class="fixed inset-x-0 bottom-[50px] z-[99] flex items-center gap-3 border-t border-border bg-white px-3 py-2 shadow-[0_-4px_14px_rgba(0,0,0,.06)] min-[1100px]:hidden" data-buybar>
     <button type="button" class="h-11 min-w-0 flex-1 cursor-pointer rounded-xl border-0 bg-accent text-[13px] font-bold text-white" data-mini-buy><?= $product->is_type('variable') ? 'انتخاب و افزودن' : 'افزودن به سبد' ?></button>
+    <?php if (!$product->is_sold_individually()) : ?>
+    <div class="kd-bb-qty flex h-11 shrink-0 items-center rounded-xl border border-border" data-bb-qty>
+        <button type="button" class="flex h-full w-9 cursor-pointer items-center justify-center border-0 bg-transparent text-lg text-heading disabled:opacity-30" data-d="-1" aria-label="کاهش تعداد">−</button>
+        <span class="w-6 text-center text-[15px] font-bold text-heading" data-v aria-live="polite">۱</span>
+        <button type="button" class="flex h-full w-9 cursor-pointer items-center justify-center border-0 bg-transparent text-lg text-heading disabled:opacity-30" data-d="1" aria-label="افزایش تعداد">+</button>
+    </div>
+    <?php endif; ?>
     <div class="min-w-0 shrink-0 text-end text-[14px] font-bold leading-tight text-heading [&_del]:block [&_del]:text-[11px] [&_del]:font-normal [&_del]:text-muted [&_ins]:no-underline [&_.woocommerce-Price-currencySymbol]:ms-1 [&_.woocommerce-Price-currencySymbol]:text-[10px] [&_.woocommerce-Price-currencySymbol]:font-normal"><?= $product->get_price_html() ?></div>
 </div>

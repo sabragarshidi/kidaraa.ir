@@ -381,6 +381,32 @@
             var sm = root.querySelector('.kd-summary'); if (sm) sm.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });
+    /* Mobile buy bar quantity: mirrors the hidden in-page qty input (WC sets its max per variation from stock) */
+    var bbq = root.querySelector('[data-bb-qty]');
+    if (bbq) {
+        var qIn = function () { return root.querySelector('.kd-summary form.cart input.qty'); };
+        var fa = function (n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); };
+        var bbSync = function () {
+            var i = qIn(); if (!i || i.type === 'hidden') { bbq.style.display = 'none'; return; }
+            bbq.style.display = '';
+            var min = parseFloat(i.min) || 1, max = parseFloat(i.max), v = parseFloat(i.value) || min;
+            if (!isNaN(max) && max > 0 && v > max) { v = max; i.value = v; }
+            bbq.querySelector('[data-v]').textContent = fa(v);
+            bbq.querySelector('[data-d="-1"]').disabled = v <= min;
+            bbq.querySelector('[data-d="1"]').disabled = !isNaN(max) && max > 0 && v >= max;
+        };
+        bbq.querySelectorAll('[data-d]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                var i = qIn(); if (!i) return;
+                var min = parseFloat(i.min) || 1, max = parseFloat(i.max), v = (parseFloat(i.value) || min) + (+b.dataset.d);
+                if (v < min) v = min; if (!isNaN(max) && max > 0 && v > max) v = max;
+                i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); bbSync();
+            });
+        });
+        root.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('input.qty')) bbSync(); });
+        if (window.jQuery && form) jQuery(form).on('found_variation reset_data show_variation', function () { setTimeout(bbSync, 0); });
+        bbSync();
+    }
     root.querySelectorAll('[data-to-top]').forEach(function (a) {
         a.addEventListener('click', function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     });

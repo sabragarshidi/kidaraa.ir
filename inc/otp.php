@@ -145,3 +145,7 @@ add_action('woocommerce_checkout_order_processed', function ($order_id) {
     $order->set_customer_id($uid);
     $order->save();
 }, 20);
+
+// Because guest orders are attached to an account (above), WC would show the «log in to see this order» form on the
+// order-received page. The secret order key in that URL is enough proof → show the confirmation as for guests.
+add_filter('woocommerce_order_received_verify_known_shoppers', '__return_false');

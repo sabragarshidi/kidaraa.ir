@@ -387,9 +387,10 @@
     if (bar && bbCnt) {
         var fa = function (n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); };
         var lines = {}, cur = null, busy = false;          // variation/product id → {key, qty, max}
+        // Selected variation: taken only from WC's found_variation (its brief resets during cart refreshes are ignored).
+        var vSel = 0;
         var curId = function () {
-            var v = root.querySelector('.kd-summary form.cart input[name="variation_id"]');
-            if (v) return +v.value || 0;
+            if (form) return vSel;
             var b = root.querySelector('.kd-summary form.cart [name="add-to-cart"]'); return b ? +b.value : 0;
         };
         var msg = function (t, ok) {
@@ -410,6 +411,7 @@
         };
         document.addEventListener('kd:added', function (e) {
             var d = e.detail || {};
+            if (form && d.vid) vSel = d.vid;
             lines[d.vid || curId()] = { key: d.key, qty: d.qty_n || 1, max: d.max };
             paint(); msg('کالا به سبد اضافه شد');
         });
@@ -435,7 +437,10 @@
                     .finally(function () { busy = false; bbCnt.style.opacity = ''; });
             });
         });
-        if (window.jQuery && form) jQuery(form).on('found_variation reset_data show_variation hide_variation', function () { setTimeout(paint, 0); });
+        if (window.jQuery && form) jQuery(form).on('found_variation', function (e, v) {
+            var id = v && +v.variation_id;
+            if (id && id !== vSel) { vSel = id; paint(); }
+        });
     }
     root.querySelectorAll('[data-to-top]').forEach(function (a) {
         a.addEventListener('click', function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });

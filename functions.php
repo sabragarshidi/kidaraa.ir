@@ -62,6 +62,22 @@ add_filter('woocommerce_get_country_locale', function ($locales) {
     return $locales;
 }, 100);
 
+// Iran only: WC then renders the country as fixed text + hidden input (state/city JS keeps working); the row itself is hidden.
+add_filter('woocommerce_countries_allowed_countries', fn() => ['IR' => 'ایران']);
+add_filter('woocommerce_countries_shipping_countries', fn() => ['IR' => 'ایران']);
+add_filter('woocommerce_billing_fields', function ($f) {
+    if (isset($f['billing_country'])) { $f['billing_country']['default'] = 'IR'; $f['billing_country']['class'][] = 'kd-hide-row'; }
+    if (isset($f['billing_email'])) $f['billing_email']['required'] = false;      // many buyers have no email
+    return $f;
+}, 20);
+add_filter('woocommerce_shipping_fields', function ($f) {
+    if (isset($f['shipping_country'])) { $f['shipping_country']['default'] = 'IR'; $f['shipping_country']['class'][] = 'kd-hide-row'; }
+    return $f;
+}, 20);
+add_action('wp_head', function () {
+    if (function_exists('is_checkout') && (is_checkout() || is_account_page())) echo '<style>.kd-hide-row{display:none!important}</style>';
+});
+
 // Checkout: say up front that the button leads to the bank page (buyers bounced off it within seconds).
 add_filter('woocommerce_order_button_text', function () {
     return 'پرداخت و ثبت سفارش';

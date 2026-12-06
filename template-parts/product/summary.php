@@ -78,7 +78,9 @@ $rating_count = $product->get_rating_count();
         <?php foreach ([
             ['truck', esc_html('ارسال به سراسر کشور')],
             ['shield-check', esc_html('پرداخت امن از طریق درگاه بانکی یا کارت به کارت')],
-            ['phone', 'سؤال یا کارت به کارت: روبیکا <b dir="ltr">' . esc_html(kidara_fa(defined('KIDARA_PHONE') ? KIDARA_PHONE : '09337456906')) . '</b>'],
+            ['phone', function_exists('kidara_rubika_url') && kidara_rubika_url()
+                ? 'سؤال یا کارت به کارت: <a href="' . esc_url(kidara_rubika_url()) . '" target="_blank" rel="noopener" class="text-accent-dark underline underline-offset-4 hover:text-accent">پیام در روبیکا</a>'
+                : 'سؤال یا کارت به کارت: روبیکا <b dir="ltr">' . esc_html(kidara_fa(defined('KIDARA_PHONE') ? KIDARA_PHONE : '09337456906')) . '</b>'],
             ['badge-check', 'دارای <a href="https://trustseal.enamad.ir/?id=8677818&amp;Code=0eRMWVfcaImzp1RwRfZYLG0KOePUAq98" target="_blank" rel="noopener" referrerpolicy="origin" class="text-accent-dark underline underline-offset-4 hover:text-accent">نماد اعتماد الکترونیکی (اینماد)</a>'],
         ] as [$ic, $tx]) : ?>
             <li class="flex items-center gap-3"><span class="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-accent-dark"><?= kidara_icon($ic, 'text-[18px]') ?></span><span><?= $tx // escaped above ?></span></li>

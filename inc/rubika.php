@@ -12,27 +12,36 @@ function kidara_rubika_phone(): string { return defined('KIDARA_PHONE') ? KIDARA
 
 function kidara_rubika_url(): string
 {
-    $id = trim((string) get_option('kidara_rubika_id', ''), "@ \t");
+    $id = trim((string) get_option('kidara_rubika_id', 'kidara_shop'), "@ \t");
     return $id !== '' ? 'https://rubika.ir/' . rawurlencode($id) : '';
 }
 
 /** Small boxed notice: text + Rubika number (tap to copy, or link when the Rubika ID is set). */
 function kidara_rubika_box(string $text): string
 {
-    $ph  = kidara_rubika_phone();
-    $fa  = function_exists('kidara_fa') ? kidara_fa($ph) : $ph;
     $url = kidara_rubika_url();
-    $btn = $url
-        ? '<a class="kd-rb-btn" href="' . esc_url($url) . '" target="_blank" rel="noopener">پیام در روبیکا</a>'
-        : '<button type="button" class="kd-rb-btn" data-rb-copy="' . esc_attr($ph) . '">کپی شماره</button>';
+    if ($url) {   // direct chat link instead of a number
+        return '<div class="kd-rb"><p class="kd-rb-tx">' . esc_html($text) . '</p>'
+            . '<a class="kd-rb-btn kd-rb-wide" href="' . esc_url($url) . '" target="_blank" rel="noopener">پیام در روبیکا</a></div>';
+    }
+    $ph = kidara_rubika_phone();
+    $fa = function_exists('kidara_fa') ? kidara_fa($ph) : $ph;
     return '<div class="kd-rb"><p class="kd-rb-tx">' . esc_html($text) . '</p>'
-        . '<div class="kd-rb-row"><span class="kd-rb-num">روبیکا: <b dir="ltr">' . esc_html($fa) . '</b></span>' . $btn . '</div></div>';
+        . '<div class="kd-rb-row"><span class="kd-rb-num">روبیکا: <b dir="ltr">' . esc_html($fa) . '</b></span>'
+        . '<button type="button" class="kd-rb-btn" data-rb-copy="' . esc_attr($ph) . '">کپی شماره</button></div></div>';
+}
+
+/** Where to message us, as plain text (emails / gateway instructions). */
+function kidara_rubika_where(): string
+{
+    $url = kidara_rubika_url();
+    return $url ? 'در روبیکا (' . preg_replace('#^https://#', '', $url) . ')' : 'در روبیکا به ' . kidara_fa(kidara_rubika_phone());
 }
 
 // BACS → «کارت به کارت» (settings forced in code so they survive and stay versioned).
 $kd_bacs = function ($s) {
     $s = is_array($s) ? $s : [];
-    $msg = 'برای دریافت شماره کارت، در روبیکا به ' . kidara_fa(kidara_rubika_phone()) . ' پیام بدهید و شماره سفارش را بگویید. بعد از واریز، عکس رسید را همان‌جا بفرستید تا سفارش شما ارسال شود.';
+    $msg = 'برای دریافت شماره کارت، ' . kidara_rubika_where() . ' به ما پیام بدهید و شماره سفارش را بگویید. بعد از واریز، عکس رسید را همان‌جا بفرستید تا سفارش شما ارسال شود.';
     return array_merge($s, [
         'enabled'      => 'yes',
         'title'        => 'کارت به کارت',
@@ -66,6 +75,7 @@ add_action('wp_head', function () {
 .kd-rb-num b{font-size:16px;letter-spacing:.5px;color:#222}
 .kd-rb-btn{display:inline-flex;align-items:center;height:36px;padding:0 14px;border:0;border-radius:10px;background:#719378;color:#fff!important;font:inherit;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer}
 .kd-rb-btn.ok{background:#4d6b53}
+.kd-rb-wide{display:flex;justify-content:center;width:100%;height:44px;font-size:14.5px}
 </style>
 <script>
 document.addEventListener('click',function(e){var b=e.target.closest('[data-rb-copy]');if(!b)return;var t=b.getAttribute('data-rb-copy'),done=function(){b.textContent='کپی شد';b.classList.add('ok');setTimeout(function(){b.textContent='کپی شماره';b.classList.remove('ok')},1800)};

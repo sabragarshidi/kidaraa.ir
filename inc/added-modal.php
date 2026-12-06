@@ -61,6 +61,10 @@ function kidara_ajax_add_to_cart(): void
         'image'     => $img ?: wc_placeholder_img_src(),
         'options'   => $opts,
         'qty'       => kidara_fa((string) (int) $item['quantity']),
+        'key'       => $key,
+        'qty_n'     => (int) $item['quantity'],
+        'max'       => (int) $p->get_max_purchase_quantity(),   // -1 = unlimited
+        'vid'       => (int) $p->get_id(),
         'price'     => WC()->cart->get_product_price($p),
         'count'     => kidara_fa((string) WC()->cart->get_cart_contents_count()),
         'subtotal'  => WC()->cart->get_cart_subtotal(),
@@ -68,6 +72,32 @@ function kidara_ajax_add_to_cart(): void
         'fragments' => $fragments,
     ]);
 }
+
+/**
+ * Mobile buy-bar counter: set one cart line's quantity (0 = remove). Capped at stock.
+ * No nonce: WC swaps the guest nonce user once a session starts; the cart key itself is session-private.
+ */
+add_action('wc_ajax_kidara_cart_qty', function () {
+    if (!function_exists('WC') || !WC()->cart) wp_send_json_error(['message' => 'خطا در سبد خرید.']);
+    wc_nocache_headers();
+    $key  = wc_clean(wp_unslash($_POST['key'] ?? ''));
+    $qty  = max(0, (int) ($_POST['qty'] ?? 0));
+    $item = $key ? WC()->cart->get_cart_item($key) : null;
+    if (!$item) wp_send_json_error(['message' => 'این کالا دیگر در سبد نیست.', 'gone' => 1]);
+    $max = (int) $item['data']->get_max_purchase_quantity();
+    $msg = '';
+    if ($max > 0 && $qty > $max) { $qty = $max; $msg = 'از این کالا فقط ' . kidara_fa((string) $max) . ' عدد موجود است.'; }
+    if ($qty === 0) WC()->cart->remove_cart_item($key);
+    else WC()->cart->set_quantity($key, $qty, true);
+    ob_start(); woocommerce_mini_cart(); ob_end_clean();
+    wp_send_json_success([
+        'qty'       => $qty,
+        'qty_fa'    => kidara_fa((string) $qty),
+        'max'       => $max,
+        'msg'       => $msg,
+        'fragments' => apply_filters('woocommerce_add_to_cart_fragments', []),
+    ]);
+});
 
 // Modal shell (filled by JS). Product pages only.
 add_action('wp_footer', function () {

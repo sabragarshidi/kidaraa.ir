@@ -24,11 +24,16 @@
         Object.keys(f || {}).forEach(function (sel) {
             document.querySelectorAll(sel).forEach(function (el) {
                 var t = document.createElement('div'); t.innerHTML = f[sel];
-                if (t.firstElementChild) el.replaceWith(t.firstElementChild.cloneNode(true));
+                var n = t.firstElementChild; if (!n) return;
+                if (el.classList.contains('kd-cart-badge')) {   // badges differ per place (header / bottom nav): keep each one's position, update the number only
+                    el.textContent = n.textContent; el.classList.toggle('hidden', n.classList.contains('hidden'));
+                } else el.replaceWith(n.cloneNode(true));
             });
         });
         if (window.jQuery) jQuery(document.body).trigger('added_to_cart', [f, '', null]);
     }
+
+    window.kdFragments = fragments;
 
     function toast(msg) {
         var n = document.querySelector('.kd-summary .kd-added-err');
@@ -54,7 +59,12 @@
         fetch('/?wc-ajax=kidara_add_to_cart', { method: 'POST', body: fd, credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (r) {
-                if (r && r.success) { fragments(r.data.fragments); show(r.data); }
+                if (r && r.success) {
+                    fragments(r.data.fragments);
+                    var bar = document.querySelector('[data-buybar]');
+                    if (bar && getComputedStyle(bar).display !== 'none') document.dispatchEvent(new CustomEvent('kd:added', { detail: r.data }));   // phone: bar becomes a counter
+                    else show(r.data);
+                }
                 else toast((r && r.data && r.data.message) || 'افزودن به سبد انجام نشد.');
             })
             .catch(function () {

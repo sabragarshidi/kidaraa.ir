@@ -5,6 +5,7 @@
  * - «کارت به کارت» = WooCommerce's built-in BACS gateway, renamed; orders land «در انتظار بررسی» (on-hold)
  *   until the owner sees the deposit and moves them to «در حال انجام».
  * Rubika username (option kidara_rubika_id) turns the number into a direct link; empty = number + copy button.
+ * NOTE: rubika.ir/<id> opens the Rubino page, not a chat (kidara_shop tried 2026-12-06) → keep empty until a real chat link is known.
  */
 defined('ABSPATH') || exit;
 
@@ -12,7 +13,7 @@ function kidara_rubika_phone(): string { return defined('KIDARA_PHONE') ? KIDARA
 
 function kidara_rubika_url(): string
 {
-    $id = trim((string) get_option('kidara_rubika_id', 'kidara_shop'), "@ \t");
+    $id = trim((string) get_option('kidara_rubika_id', ''), "@ \t");
     return $id !== '' ? 'https://rubika.ir/' . rawurlencode($id) : '';
 }
 

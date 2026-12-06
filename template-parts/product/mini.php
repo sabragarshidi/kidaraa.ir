@@ -16,13 +16,16 @@ $img = wp_get_attachment_image_url($product->get_image_id(), 'woocommerce_thumbn
 </aside>
 <!-- mobile: button on the right, price on the left -->
 <div class="fixed inset-x-0 bottom-[50px] z-[99] flex items-center gap-3 border-t border-border bg-white px-3 py-2 shadow-[0_-4px_14px_rgba(0,0,0,.06)] min-[1100px]:hidden" data-buybar>
-    <button type="button" class="h-11 min-w-0 flex-1 cursor-pointer rounded-xl border-0 bg-accent text-[13px] font-bold text-white" data-mini-buy><?= $product->is_type('variable') ? 'انتخاب و افزودن' : 'افزودن به سبد' ?></button>
-    <?php if (!$product->is_sold_individually()) : ?>
-    <div class="kd-bb-qty flex h-11 shrink-0 items-center rounded-xl border border-border" data-bb-qty>
-        <button type="button" class="flex h-full w-9 cursor-pointer items-center justify-center border-0 bg-transparent text-lg text-heading disabled:opacity-30" data-d="-1" aria-label="کاهش تعداد">−</button>
-        <span class="w-6 text-center text-[15px] font-bold text-heading" data-v aria-live="polite">۱</span>
-        <button type="button" class="flex h-full w-9 cursor-pointer items-center justify-center border-0 bg-transparent text-lg text-heading disabled:opacity-30" data-d="1" aria-label="افزایش تعداد">+</button>
+    <div class="absolute inset-x-0 bottom-full hidden items-center justify-between gap-3 border-t border-[#cfe0d2] bg-[#f3f7f3] px-3 py-2 text-[13px]" data-bb-strip role="status">
+        <span class="flex items-center gap-1.5 font-bold text-accent-dark"><?= kidara_icon('check', 'text-[16px]') ?><span data-bb-msg>کالا به سبد اضافه شد</span></span>
+        <a href="<?= esc_url(wc_get_cart_url()) ?>" class="font-bold text-hot no-underline">مشاهده سبد خرید</a>
     </div>
-    <?php endif; ?>
+    <button type="button" class="h-11 min-w-0 flex-1 cursor-pointer rounded-xl border-0 bg-accent text-[13px] font-bold text-white" data-mini-buy><?= $product->is_type('variable') ? 'انتخاب و افزودن' : 'افزودن به سبد' ?></button>
+    <!-- after «افزودن»: the button turns into a cart-quantity counter (− n +) like ayyildiz.ir -->
+    <div class="hidden h-11 min-w-0 flex-1 items-center justify-between rounded-xl border-2 border-accent bg-white px-1" data-bb-counter>
+        <button type="button" class="flex size-10 cursor-pointer items-center justify-center border-0 bg-transparent text-2xl leading-none text-accent-dark disabled:opacity-30" data-bb-d="-1" aria-label="کم کردن از سبد">−</button>
+        <span class="text-[17px] font-bold text-heading" data-bb-n aria-live="polite">۱</span>
+        <button type="button" class="flex size-10 cursor-pointer items-center justify-center border-0 bg-transparent text-2xl leading-none text-accent-dark disabled:opacity-30" data-bb-d="1" aria-label="افزودن یکی دیگر">+</button>
+    </div>
     <div class="min-w-0 shrink-0 text-end text-[14px] font-bold leading-tight text-heading [&_del]:block [&_del]:text-[11px] [&_del]:font-normal [&_del]:text-muted [&_ins]:no-underline [&_.woocommerce-Price-currencySymbol]:ms-1 [&_.woocommerce-Price-currencySymbol]:text-[10px] [&_.woocommerce-Price-currencySymbol]:font-normal"><?= $product->get_price_html() ?></div>
 </div>

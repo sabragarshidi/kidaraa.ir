@@ -381,31 +381,61 @@
             var sm = root.querySelector('.kd-summary'); if (sm) sm.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });
-    /* Mobile buy bar quantity: mirrors the hidden in-page qty input (WC sets its max per variation from stock) */
-    var bbq = root.querySelector('[data-bb-qty]');
-    if (bbq) {
-        var qIn = function () { return root.querySelector('.kd-summary form.cart input.qty'); };
+    /* Mobile buy bar: after «افزودن» the button becomes a cart counter (− n +) for that exact variation */
+    var bar = root.querySelector('[data-buybar]');
+    var bbBtn = bar && bar.querySelector('[data-mini-buy]'), bbCnt = bar && bar.querySelector('[data-bb-counter]'), bbStrip = bar && bar.querySelector('[data-bb-strip]');
+    if (bar && bbCnt) {
         var fa = function (n) { return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); };
-        var bbSync = function () {
-            var i = qIn(); if (!i || i.type === 'hidden') { bbq.style.display = 'none'; return; }
-            bbq.style.display = '';
-            var min = parseFloat(i.min) || 1, max = parseFloat(i.max), v = parseFloat(i.value) || min;
-            if (!isNaN(max) && max > 0 && v > max) { v = max; i.value = v; }
-            bbq.querySelector('[data-v]').textContent = fa(v);
-            bbq.querySelector('[data-d="-1"]').disabled = v <= min;
-            bbq.querySelector('[data-d="1"]').disabled = !isNaN(max) && max > 0 && v >= max;
+        var lines = {}, cur = null, busy = false;          // variation/product id → {key, qty, max}
+        var curId = function () {
+            var v = root.querySelector('.kd-summary form.cart input[name="variation_id"]');
+            if (v) return +v.value || 0;
+            var b = root.querySelector('.kd-summary form.cart [name="add-to-cart"]'); return b ? +b.value : 0;
         };
-        bbq.querySelectorAll('[data-d]').forEach(function (b) {
+        var msg = function (t, ok) {
+            bbStrip.querySelector('[data-bb-msg]').textContent = t;
+            bbStrip.classList.remove('hidden'); bbStrip.classList.add('flex');
+        };
+        var paint = function () {
+            var l = lines[curId()];
+            cur = l || null;
+            if (!l) {
+                bbCnt.classList.add('hidden'); bbCnt.classList.remove('flex'); bbBtn.classList.remove('hidden');
+                bbStrip.classList.add('hidden'); bbStrip.classList.remove('flex');
+                return;
+            }
+            bbBtn.classList.add('hidden'); bbCnt.classList.remove('hidden'); bbCnt.classList.add('flex');
+            bbCnt.querySelector('[data-bb-n]').textContent = fa(l.qty);
+            bbCnt.querySelector('[data-bb-d="1"]').disabled = l.max > 0 && l.qty >= l.max;
+        };
+        document.addEventListener('kd:added', function (e) {
+            var d = e.detail || {};
+            lines[d.vid || curId()] = { key: d.key, qty: d.qty_n || 1, max: d.max };
+            paint(); msg('کالا به سبد اضافه شد');
+        });
+        bbCnt.querySelectorAll('[data-bb-d]').forEach(function (b) {
             b.addEventListener('click', function () {
-                var i = qIn(); if (!i) return;
-                var min = parseFloat(i.min) || 1, max = parseFloat(i.max), v = (parseFloat(i.value) || min) + (+b.dataset.d);
-                if (v < min) v = min; if (!isNaN(max) && max > 0 && v > max) v = max;
-                i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); bbSync();
+                if (!cur || busy) return;
+                var want = cur.qty + (+b.dataset.bbD), line = cur, id = curId();
+                if (line.max > 0 && want > line.max) { msg('از این کالا فقط ' + fa(line.max) + ' عدد موجود است'); return; }
+                busy = true; bbCnt.style.opacity = '.55';
+                var fd = new FormData(); fd.append('key', line.key); fd.append('qty', Math.max(0, want));
+                fetch('/?wc-ajax=kidara_cart_qty', { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (r) {
+                        if (r && r.success) {
+                            if (window.kdFragments) window.kdFragments(r.data.fragments);
+                            if (r.data.qty > 0) { line.qty = r.data.qty; line.max = r.data.max; msg(r.data.msg || (want > 0 && b.dataset.bbD === '1' ? 'تعداد در سبد: ' + fa(line.qty) : 'سبد به‌روز شد')); }
+                            else { delete lines[id]; }
+                        } else if (r && r.data && r.data.gone) { delete lines[id]; }
+                        else { msg((r && r.data && r.data.message) || 'خطا؛ دوباره تلاش کنید'); }
+                        paint();
+                    })
+                    .catch(function () { msg('خطا در اتصال؛ دوباره تلاش کنید'); })
+                    .finally(function () { busy = false; bbCnt.style.opacity = ''; });
             });
         });
-        root.addEventListener('change', function (e) { if (e.target.matches && e.target.matches('input.qty')) bbSync(); });
-        if (window.jQuery && form) jQuery(form).on('found_variation reset_data show_variation', function () { setTimeout(bbSync, 0); });
-        bbSync();
+        if (window.jQuery && form) jQuery(form).on('found_variation reset_data show_variation hide_variation', function () { setTimeout(paint, 0); });
     }
     root.querySelectorAll('[data-to-top]').forEach(function (a) {
         a.addEventListener('click', function (e) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });

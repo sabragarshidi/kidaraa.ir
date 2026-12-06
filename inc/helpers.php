@@ -260,9 +260,11 @@ function kidara_cart_badge(string $cls): string {
     $n = function_exists('WC') && WC()->cart ? (int) WC()->cart->get_cart_contents_count() : 0;
     return '<span class="kd-cart-badge ' . esc_attr($cls) . ($n ? '' : ' hidden') . '">' . esc_html(kidara_fa((string) $n)) . '</span>';
 }
+const KIDARA_NAV_BADGE = 'kd-nav-badge absolute top-0 start-1/2 ms-1 w-3.5 h-3.5 rounded-full bg-accent text-white text-[9px] leading-3.5 text-center';
 add_filter('woocommerce_add_to_cart_fragments', function ($f) {
-    // Same badge markup as the header; one selector refreshes every instance.
-    $f['span.kd-cart-badge'] = kidara_cart_badge('absolute -top-1.25 -end-1.25 w-3.75 h-3.75 rounded-full bg-accent text-white text-[10px] leading-3.75 text-center');
+    // Header badges and the mobile bottom-nav badge sit differently → one fragment each (WC replaces by selector).
+    $f['span.kd-cart-badge:not(.kd-nav-badge)'] = kidara_cart_badge('absolute -top-1.25 -end-1.25 w-3.75 h-3.75 rounded-full bg-accent text-white text-[10px] leading-3.75 text-center');
+    $f['span.kd-nav-badge'] = kidara_cart_badge(KIDARA_NAV_BADGE);
     return $f;
 });
 // Coupons live on the checkout page only, not in the cart.

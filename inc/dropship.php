@@ -241,6 +241,18 @@ function kidara_ds_attach(string $s, string $src, int $post_id): int
     return (int) $id;
 }
 
+/** kidara_ds_attach, but at most 30 new downloads per request (backfills must not stall a sync run); 0 = try next run. */
+function kidara_ds_attach_capped(string $s, string $src, int $post_id): int
+{
+    static $downloads = 0;
+    global $wpdb;
+    $have = (int) $wpdb->get_var($wpdb->prepare("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key=%s AND meta_value=%s LIMIT 1", kidara_supplier($s)['meta'] . '_src', esc_url_raw($src)));
+    if ($have) return $have;
+    if ($downloads >= 30) return 0;
+    $downloads++;
+    return kidara_ds_attach($s, $src, $post_id);
+}
+
 function kidara_ds_clean_desc(string $html): string
 {
     $html = preg_replace_callback('#<pre[^>]*>(.*?)</pre>#su', fn($m) => wpautop(trim($m[1])), $html);
@@ -600,7 +612,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $sv = (int) get_post_meta($cid, $M . '_vid', true);
         if ($sv) $have[$sv] = $cid;
     }
-    $seen = [];
+    $seen = []; $var_imgs = [];
     foreach ($vars as $v) {
         $vid = (int) $v['id'];
         $seen[$vid] = true;
@@ -616,10 +628,15 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (!isset($have[$vid])) {
             $var->set_parent_id($product->get_id());
             $var->update_meta_data($M . '_vid', (string) $vid);
-            $src = $v['images'][0]['src'] ?? '';
-            if ($src) {
-                $aid = kidara_ds_attach($s, $src, $product->get_id());
-                if ($aid && $aid !== (int) $product->get_image_id()) $var->set_image_id($aid);
+        }
+        // Each colour/design shows its own supplier photo; older imports never got one → backfill (downloads capped per run).
+        $src = $v['images'][0]['src'] ?? '';
+        if ($src && $in && !$var->get_image_id('edit') && !$var->get_meta($M . '_img_src')) {
+            $aid = kidara_ds_attach_capped($s, $src, $product->get_id());
+            if ($aid) {
+                if ($aid !== (int) $product->get_image_id()) $var->set_image_id($aid);
+                $var->update_meta_data($M . '_img_src', 1);     // done (also when it is the main photo)
+                $var_imgs[] = $aid;
             }
         }
         $var->set_regular_price((string) $reg);
@@ -632,6 +649,12 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (isset($seen[$sv])) continue;
         $var = wc_get_product($cid);
         if ($var && $var->get_status() !== 'private') { kidara_ds_soldout($var); $var->set_status('private'); $var->save(); }
+    }
+    if ($var_imgs) {                                         // colour photos also in the gallery, so every colour can be browsed
+        $main = (int) $product->get_image_id();
+        $gal = array_map('intval', $product->get_gallery_image_ids());
+        $add = array_values(array_diff(array_unique($var_imgs), $gal, [$main]));
+        if ($add) { $product->set_gallery_image_ids(array_merge($gal, $add)); $product->save(); }
     }
     kidara_ds_visibility($s, $product);
     WC_Product_Variable::sync($product->get_id());

@@ -259,6 +259,24 @@
             if (sn) sn.textContent = sel.value && opts[sel.value] ? opts[sel.value].textContent : '';
         });
     }
+    // Photo follows the colour/design alone — size doesn't change the picture, so don't wait for a full selection.
+    function colourImage() {
+        if (!form) return;
+        var data; try { data = JSON.parse(form.getAttribute('data-product_variations') || 'false'); } catch (e) { data = false; }
+        if (!Array.isArray(data)) return;
+        var sel = {};
+        form.querySelectorAll('table.variations select').forEach(function (s) {
+            var k = s.getAttribute('data-attribute_name') || s.name, n = k;
+            try { n = decodeURIComponent(k); } catch (e) {}
+            if (s.value && /رنگ|طرح|colou?r/i.test(n)) sel[k] = s.value;
+        });
+        var keys = Object.keys(sel);
+        if (!keys.length) return;
+        var m = data.filter(function (v) {
+            return v.image && v.image.src && keys.every(function (k) { return !v.attributes[k] || v.attributes[k] === sel[k]; });
+        })[0];
+        if (m) setVariationImage(m);
+    }
     buildSwatches(); sync();
     if (form && $) {
         $(form).on('found_variation', function (e, v) {
@@ -269,7 +287,7 @@
         $(form).on('reset_data hide_variation woocommerce_update_variation_values', function (e) {
             sync();
             if (e.type !== 'woocommerce_update_variation_values') {
-                if (priceEls.length) setPrice(origPrice); resetImage();
+                if (priceEls.length) setPrice(origPrice); resetImage(); colourImage();
             }
         });
         $(form).on('click', '.reset_variations', function () { setTimeout(sync, 0); });

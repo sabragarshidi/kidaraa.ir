@@ -80,6 +80,23 @@ add_action('wp_head', function () {
     if (function_exists('is_checkout') && (is_checkout() || is_account_page())) echo '<style>.kd-hide-row{display:none!important}</style>';
 });
 
+// Persian/Arabic keyboards type ۰-۹ / ٠-٩; WC's postcode and phone validators accept ASCII digits only
+// ("کد پستی معتبر نیست" for a correct code). Convert before validation, at checkout and in account addresses.
+function kidara_ascii_digits($v) {
+    if (!is_string($v) || $v === '') return $v;
+    return strtr($v, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+        '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9', "\u{200C}" => '', "\u{200F}" => '', "\u{200E}" => '']);
+}
+add_filter('woocommerce_checkout_posted_data', function ($data) {
+    foreach (['billing_postcode', 'shipping_postcode', 'billing_phone', 'shipping_phone'] as $k) {
+        if (isset($data[$k])) $data[$k] = trim(kidara_ascii_digits($data[$k]));
+    }
+    return $data;
+}, 5);
+foreach (['billing_postcode', 'shipping_postcode', 'billing_phone', 'shipping_phone'] as $kd_k) {
+    add_filter('woocommerce_process_myaccount_field_' . $kd_k, fn($v) => trim(kidara_ascii_digits($v)));
+}
+
 // Checkout: say up front that the button leads to the bank page (buyers bounced off it within seconds).
 add_filter('woocommerce_order_button_text', function () {
     return 'پرداخت و ثبت سفارش';

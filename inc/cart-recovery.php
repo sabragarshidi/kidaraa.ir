@@ -145,6 +145,71 @@ add_action('woocommerce_order_status_changed', function ($oid, $from, $to) {
     $wpdb->query($wpdb->prepare("UPDATE $t SET status='paid', updated=%s WHERE (order_id=%d OR phone=%s) AND status IN ('open','ordered','sent')", current_time('mysql', true), $oid, $phone ?: '-'));
 }, 20, 3);
 
+/* ---------- step 1 of checkout: mobile number on its own page ---------- */
+
+/** True while the shopper still owes us a number (guest without one, cart not empty, plain /checkout/). */
+function kidara_cr_needs_phone_step(): bool
+{
+    if (!function_exists('is_checkout') || !is_checkout() || is_wc_endpoint_url() || !WC()->cart || WC()->cart->is_empty()) return false;
+    if (!WC()->session || WC()->session->get('kd_cr_phone_ok')) return false;
+    if (is_user_logged_in()) {
+        $ph = kidara_phone_norm((string) get_user_meta(get_current_user_id(), 'billing_phone', true)."\n", FILE_APPEND);
+        if ($ph || current_user_can('edit_posts')) {
+            WC()->session->set('kd_cr_phone_ok', $ph ?: '1');
+            return false;
+        }
+    }
+    return true;
+}
+
+add_action('template_redirect', function () {
+    if (!function_exists('is_checkout') || !is_checkout() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['kd_phone_step'])) return;
+    if (!wp_verify_nonce($_POST['_kdps'] ?? '', 'kd_phone_step')) { wp_safe_redirect(wc_get_checkout_url()); exit; }
+    $phone = kidara_phone_norm(sanitize_text_field(wp_unslash($_POST['kd_phone'] ?? '')));
+    if (!$phone) {
+        WC()->session->set('kd_cr_phone_err', sanitize_text_field(wp_unslash($_POST['kd_phone'] ?? '')));
+        wp_safe_redirect(wc_get_checkout_url());
+        exit;
+    }
+    kidara_cr_capture($phone);
+    if (WC()->customer) { WC()->customer->set_billing_phone($phone); WC()->customer->save(); }
+    WC()->session->set('kd_cr_phone_ok', $phone);
+    WC()->session->set('kd_cr_phone_err', null);
+    wp_safe_redirect(wc_get_checkout_url());
+    exit;
+}, 5);
+
+/** Step-1 markup for page-checkout.php; '' when the shopper already gave a number. */
+function kidara_cr_phone_step_html(): string
+{
+    if (!kidara_cr_needs_phone_step()) return '';
+    $err = (string) WC()->session->get('kd_cr_phone_err');
+    $n = WC()->cart->get_cart_contents_count();
+    ob_start(); ?>
+<div class="kd-phone-step" style="max-width:420px;margin:0 auto">
+  <form method="post" action="<?= esc_url(wc_get_checkout_url()) ?>" novalidate>
+    <h2 style="font-size:20px;line-height:1.6;margin:0 0 6px">شماره موبایل خود را وارد کنید</h2>
+    <p style="margin:0 0 22px;font-size:14px;color:#6b6b6b">برای پیگیری سفارش و ارسال کد رهگیری</p>
+    <p class="form-row form-row-wide<?= $err !== '' ? ' woocommerce-invalid' : '' ?>">
+      <label for="kd_phone" class="screen-reader-text">شماره موبایل</label>
+      <span class="woocommerce-input-wrapper"><input type="tel" class="input-text" name="kd_phone" id="kd_phone" value="<?= esc_attr($err) ?>"
+        inputmode="numeric" autocomplete="tel" dir="ltr" placeholder="09123456789" required autofocus style="text-align:center;font-size:18px;letter-spacing:1px"></span>
+      <?php if ($err !== '') : ?><span class="woocommerce-error" role="alert" style="display:block">شمارهٔ موبایل درست نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹</span><?php endif; ?>
+    </p>
+    <?php wp_nonce_field('kd_phone_step', '_kdps'); ?>
+    <input type="hidden" name="kd_phone_step" value="1">
+    <button type="submit" class="button alt" style="width:100%">ادامه خرید</button>
+    <p style="margin:14px 0 0;text-align:center;font-size:13px;color:#6b6b6b">
+      <?= esc_html(kidara_fa((string) $n)) ?> کالا در سبد · <?= wp_kses_post(WC()->cart->get_cart_subtotal()) ?>
+      · <a href="<?= esc_url(wc_get_cart_url()) ?>" style="color:inherit;text-decoration:underline">بازگشت به سبد</a>
+    </p>
+  </form>
+</div>
+    <?php
+    WC()->session->set('kd_cr_phone_err', null);
+    return ob_get_clean();
+}
+
 /* ---------- checkout: phone first + live capture ---------- */
 
 add_filter('woocommerce_billing_fields', function ($f) {
@@ -221,7 +286,7 @@ add_action('wp_loaded', function () {
         if ($row->name && !WC()->customer->get_billing_first_name()) WC()->customer->set_billing_first_name($row->name);
         WC()->customer->save();
     }
-    if (WC()->session) WC()->session->set('kd_cr_id', (int) $row->id);
+    if (WC()->session) { WC()->session->set('kd_cr_id', (int) $row->id); WC()->session->set('kd_cr_phone_ok', $row->phone); }
     if (!$row->clicked_at) $wpdb->update($t, ['clicked_at' => current_time('mysql', true)], ['id' => $row->id]);
     wp_safe_redirect(WC()->cart->is_empty() ? wc_get_page_permalink('shop') : wc_get_checkout_url());
     exit;
@@ -316,7 +381,7 @@ function kidara_cr_admin_page(): void
     echo '<table class="widefat striped"><thead><tr><th>آخرین فعالیت</th><th>شماره</th><th>نام</th><th>کالاها</th><th>جمع</th><th>وضعیت</th><th>پیامک</th><th>کلیک</th><th>سفارش</th></tr></thead><tbody>';
     if (!$rows) echo '<tr><td colspan="9">هنوز سبدی ثبت نشده است.</td></tr>';
     foreach ($rows as $r) {
-        $items = array_map(fn($i) => esc_html($i['n']) . ($i['q'] > 1 ? ' ×' . kidara_fa((string) $i['q']) : ''), (array) json_decode($r->items, true));
+        $items = array_map(fn($i) => esc_html($i['n']) . ($i['q'] > 1 ? ' ×' . kidara_fa((string) $i['q']) : ''), (array) json_decode($r->items, true)."\n", FILE_APPEND);
         $oid = $r->recovered_order ?: $r->order_id;
         $oo = $oid ? wc_get_order($oid) : null;
         $olink = $oo ? '<a href="' . esc_url($oo->get_edit_order_url()) . '">#' . kidara_fa((string) $oid) . '</a>' : '—';

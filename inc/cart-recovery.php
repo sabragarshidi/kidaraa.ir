@@ -220,15 +220,6 @@ function kidara_cr_phone_step_html(): string
     $val  = $err !== '' ? trim($err) : kidara_cr_step_phone();
     $cart = WC()->cart;
     $n    = $cart->get_cart_contents_count();
-    $thumbs = [];
-    foreach ($cart->get_cart() as $it) {
-        $p = $it['data'] ?? null;
-        if (!$p instanceof WC_Product) continue;
-        $img = $p->get_image_id() ?: (($par = wc_get_product($p->get_parent_id())) ? $par->get_image_id() : 0);
-        $thumbs[] = $img ? wp_get_attachment_image_url($img, 'woocommerce_thumbnail') : wc_placeholder_img_src();
-    }
-    $more = max(0, count($thumbs) - 3);
-    $thumbs = array_slice($thumbs, 0, 3);
     ob_start(); ?>
 <style>
 .kd-ps{max-width:440px;margin:0 auto;text-align:center}
@@ -238,12 +229,6 @@ function kidara_cr_phone_step_html(): string
 .kd-ps-steps li+li::after{content:"";position:absolute;top:12px;left:calc(50% + 16px);right:calc(-50% + 16px);height:1.5px;background:#e3e3e3}
 .kd-ps-steps li.on{color:#222;font-weight:700}
 .kd-ps-steps li.on::before{background:#719378;border-color:#719378;color:#fff}
-.kd-ps-cart{display:flex;justify-content:center;align-items:center;margin:0 0 22px;position:relative;height:96px}
-.kd-ps-cart::before{content:"";position:absolute;width:190px;height:92px;border-radius:48% 52% 45% 55%/60% 50% 50% 40%;background:#f3dfe3;top:4px;left:50%;transform:translateX(-50%) rotate(-4deg)}
-.kd-ps-cart img,.kd-ps-cart span{position:relative;width:78px;height:78px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#f5f5f5;margin:0 -12px;box-shadow:0 6px 16px rgba(113,147,120,.18)}
-.kd-ps-cart img:nth-child(1){transform:rotate(-6deg)}
-.kd-ps-cart img:nth-child(3){transform:rotate(6deg)}
-.kd-ps-cart span{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;font-size:14px;font-weight:700;color:#5a7760;background:#fff}
 .kd-ps h2{font-size:22px;line-height:1.6;margin:0 0 6px;color:#222}
 .kd-ps-sub{margin:0 0 24px;font-size:14px;color:#666}
 .kd-ps-field{display:flex;align-items:center;gap:10px;height:62px;padding:0 20px;border:1.5px solid #dcdcdc;border-radius:999px;background:#fff;transition:border-color .15s,box-shadow .15s}
@@ -262,10 +247,6 @@ function kidara_cr_phone_step_html(): string
 .kd-ps-foot a{color:#5a7760;text-decoration:underline;text-underline-offset:4px}
 @media (max-width:767px){
 .kd-ps-steps{margin-bottom:22px}
-.kd-ps-cart{height:76px;margin-bottom:16px}
-.kd-ps-cart::before{width:160px;height:72px}
-.kd-ps-cart img{width:64px;height:64px;border-width:3px;margin:0 -10px}
-.kd-ps-cart span{width:46px;height:46px}
 .kd-ps h2{font-size:19px;margin-bottom:2px}
 .kd-ps-sub{font-size:13px;margin-bottom:18px}
 .kd-ps-field{height:58px}
@@ -280,10 +261,6 @@ function kidara_cr_phone_step_html(): string
     <li data-n="۲">آدرس</li>
     <li data-n="۳">پرداخت</li>
   </ol>
-  <div class="kd-ps-cart" aria-hidden="true">
-    <?php foreach ($thumbs as $u) : ?><img src="<?= esc_url($u) ?>" alt="" loading="eager"><?php endforeach; ?>
-    <?php if ($more) : ?><span><?= esc_html(kidara_fa('+' . $more)) ?></span><?php endif; ?>
-  </div>
   <form method="post" action="<?= esc_url(wc_get_checkout_url()) ?>" novalidate>
     <h2>شماره موبایلتان را وارد کنید</h2>
     <p class="kd-ps-sub">کد رهگیری سفارش به همین شماره پیامک می‌شود</p>

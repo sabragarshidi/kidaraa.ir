@@ -68,7 +68,18 @@ function kidara_cr_blocked_phone(string $phone): bool
     if ($phone === kidara_phone_norm((string) get_option('kidara_sms_admin_phone'))) return true;
     if (defined('KIDARA_PHONE') && $phone === KIDARA_PHONE) return true;
     $u = function_exists('kidara_otp_find_user') ? kidara_otp_find_user($phone) : null;
-    return $u && $u->has_cap('edit_posts');
+    if ($u && $u->has_cap('edit_posts')) return true;
+    // Staff numbers stored as +98… / with spaces don't match the lookup above.
+    static $staff = null;
+    if ($staff === null) {
+        $staff = [];
+        foreach (get_users(['role__in' => ['administrator', 'shop_manager', 'editor', 'author'], 'fields' => 'ID']) as $sid) {
+            foreach ([get_user_meta($sid, 'billing_phone', true), get_userdata($sid)->user_login] as $v) {
+                if ($n = kidara_phone_norm((string) $v)) $staff[$n] = true;
+            }
+        }
+    }
+    return isset($staff[$phone]);
 }
 
 /** Save/refresh the cart row for $phone. Returns row id or 0. */
@@ -115,7 +126,7 @@ add_action('woocommerce_cart_updated', function () {
         global $wpdb;
         $phone = $wpdb->get_var($wpdb->prepare('SELECT phone FROM ' . kidara_cr_table() . " WHERE id=%d AND status IN ('open','ordered','sent')", $id));
         if ($phone && kidara_cr_cart_items()) kidara_cr_capture($phone);
-    } elseif (is_user_logged_in() && ($ph = kidara_phone_norm((string) get_user_meta(get_current_user_id(), 'billing_phone', true)))) {
+    } elseif (is_user_logged_in() && !current_user_can('edit_posts') && ($ph = kidara_phone_norm((string) get_user_meta(get_current_user_id(), 'billing_phone', true)))) {
         if (!kidara_cr_blocked_phone($ph)) kidara_cr_capture($ph);
     }
 });

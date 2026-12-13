@@ -5,7 +5,7 @@
  */
 defined('ABSPATH') || exit;
 
-const KIDARA_MEGA_KEY = 'kidara_mega_v2';
+const KIDARA_MEGA_KEY = 'kidara_mega_v3';
 
 function kidara_mega_data(): array
 {
@@ -15,10 +15,16 @@ function kidara_mega_data(): array
     $art = ['baby' => 'cat-baby.webp', 'boys' => 'cat-boys.webp', 'girls' => 'cat-girls.webp'];
     $cols = [];
     $by_id = [];
-    foreach (function_exists('kidara_shop_cats') ? kidara_shop_cats() : [] as $t) {
+    $cats = function_exists('kidara_shop_cats') ? kidara_shop_cats() : [];
+    $kids = [];
+    foreach ($cats as $t) if ($t->kd_depth === 1) $kids[$t->parent] = ($kids[$t->parent] ?? 0) + 1;
+    foreach ($cats as $t) {
         $link = get_term_link($t);
         if (is_wp_error($link)) continue;
         if ($t->kd_depth === 0) {
+            // A stray root category (import artifact with no parent and no children) would add a fourth column
+            // and push the picture tile out of the grid → only the three header roots and roots that have children.
+            if (!isset($art[$t->slug]) && empty($kids[$t->term_id])) continue;
             $by_id[$t->term_id] = count($cols);
             $cols[] = [
                 'id'   => $t->term_id,
@@ -123,7 +129,7 @@ function kidara_mega_desktop(string $shop_url): string
     if (!$d['cols']) return '';
     ob_start(); ?>
 <div class="kd-mega" role="region" aria-label="دسته‌بندی محصولات">
-	<div class="kd-mega__inner">
+	<div class="kd-mega__inner" style="--kd-mega-cols:<?= count($d['cols']) ?>">
 		<?php foreach ($d['cols'] as $c) : ?>
 			<div class="kd-mega__col">
 				<a href="<?= esc_url($c['url']) ?>" class="kd-mega__head">

@@ -10,7 +10,7 @@
 .group\/h.is-sticky .kd-mega { padding-top: 14px; }
 .kd-has-mega:hover > .kd-mega, .kd-has-mega:focus-within > .kd-mega { opacity: 1; visibility: visible; transform: none; }
 .kd-mega__inner {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 1.15fr; gap: 0;
+  display: grid; grid-template-columns: repeat(var(--kd-mega-cols, 3), minmax(0, 1fr)) 1.15fr; gap: 0;
   background: #fff; border: 1px solid var(--color-border); border-radius: 20px;
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .14); padding: 28px; padding-inline-end: 20px; overflow: hidden;
 }

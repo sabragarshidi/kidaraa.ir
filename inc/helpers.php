@@ -174,10 +174,10 @@ function kidara_sizes_suffix(WC_Product $product): string
     return ' سایز ' . kidara_fa((string) $lo) . ' تا ' . kidara_fa((string) $hi) . $unit;
 }
 
-/** «ست بلوز شلوار خرس» → «ست بلوز شلوار خرس سایز ۳۰ و ۴۰». Titles that already name a size stay untouched. */
+/** «ست بلوز شلوار خرس» → «ست بلوز شلوار خرس سایز ۳۰ و ۴۰». Titles that already talk about sizes («سایز»، «سایزبندی») stay untouched. */
 function kidara_title_sizes(string $title, WC_Product $product): string
 {
-    if (preg_match('/سایز\s*[\d۰-۹]/u', $title)) return $title;
+    if (preg_match('/سایز/u', $title)) return $title;
     return $title . kidara_sizes_suffix($product);
 }
 

@@ -222,8 +222,8 @@ function kidara_cr_phone_step_html(): string
     $n    = $cart->get_cart_contents_count();
     ob_start(); ?>
 <style>
-.kd-ps{max-width:440px;margin:0 auto;text-align:center}
-.kd-ps-steps{display:flex;justify-content:center;gap:0;margin:0 auto 34px;max-width:340px;list-style:none;padding:0}
+.kd-ps{max-width:440px;margin:0 auto;text-align:center;display:flex;flex-direction:column;justify-content:center;min-height:calc(100svh - 420px)}
+.kd-ps-steps{display:flex;justify-content:center;gap:0;margin:0 auto 34px;width:100%;max-width:340px;list-style:none;padding:0}
 .kd-ps-steps li{flex:1;position:relative;font-size:12px;color:#9a9a9a;padding-top:30px}
 .kd-ps-steps li::before{content:attr(data-n);position:absolute;top:0;right:50%;transform:translateX(50%);width:24px;height:24px;border-radius:50%;background:#fff;border:1.5px solid #d9d9d9;font-size:12px;line-height:21px;color:#9a9a9a;z-index:1}
 .kd-ps-steps li+li::after{content:"";position:absolute;top:12px;left:calc(50% + 16px);right:calc(-50% + 16px);height:1.5px;background:#e3e3e3}
@@ -246,6 +246,7 @@ function kidara_cr_phone_step_html(): string
 .kd-ps-foot b{color:#222}
 .kd-ps-foot a{color:#5a7760;text-decoration:underline;text-underline-offset:4px}
 @media (max-width:767px){
+.kd-ps{min-height:calc(100svh - 228px)}
 .kd-ps-steps{margin-bottom:22px}
 .kd-ps h2{font-size:19px;margin-bottom:2px}
 .kd-ps-sub{font-size:13px;margin-bottom:18px}

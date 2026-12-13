@@ -18,6 +18,7 @@ if (is_file(get_template_directory() . '/inc/price-uplift.php')) require_once ge
 if (is_file(get_template_directory() . '/inc/rubika.php')) require_once get_template_directory() . '/inc/rubika.php';
 if (is_file(get_template_directory() . '/inc/yalda.php')) require_once get_template_directory() . '/inc/yalda.php';
 if (is_file(get_template_directory() . '/inc/housekeeping.php')) require_once get_template_directory() . '/inc/housekeeping.php';
+if (is_file(get_template_directory() . '/inc/cart-recovery.php')) require_once get_template_directory() . '/inc/cart-recovery.php';
 
 add_action('after_setup_theme', function () {
     add_theme_support('title-tag');

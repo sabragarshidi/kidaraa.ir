@@ -20,7 +20,7 @@ while (have_posts()) :
     if ($cats && !is_wp_error($cats)) {
         $crumbs[] = ['label' => $cats[0]->name, 'url' => get_term_link($cats[0])];
     }
-    $crumbs[] = ['label' => get_the_title()];
+    $crumbs[] = ['label' => get_post_field('post_title', get_the_ID())];
     ?>
     <div id="product-<?php the_ID(); ?>" <?php wc_product_class('kd-product woocommerce', $product); ?>>
         <?php // Breadcrumb (demo: 16px/24 heading colour, 20px vertical padding under the header) ?>

@@ -133,10 +133,13 @@ function kidara_seo_product_genders(int $id): array
 function kidara_seo_kw_name(string $name, array $genders): string
 {
     $name = trim(preg_replace('/\s+/u', ' ', $name));
+    // A product title carries its sizes at the end («… سایز ۳۰ و ۳۵»): the keywords belong before that, not after it.
+    $tail = '';
+    if (preg_match('/^(.+?)\s(سایز\s.*[\d۰-۹].*)$/u', $name, $m)) { $name = $m[1]; $tail = ' ' . $m[2]; }
     $has_kid = preg_match('/بچگانه|بچه\s?گانه|بچه|کودک|نوزاد|نوزادی|baby|kids?/iu', $name);
     $one = count($genders) === 1 ? $genders[0] : '';
     if ($one === 'نوزادی') {
-        return $has_kid ? $name : $name . ' نوزادی';
+        return ($has_kid ? $name : $name . ' نوزادی') . $tail;
     }
     if (!$has_kid) {
         if ($one && mb_strpos($name, $one) !== false) $name = preg_replace('/\s*' . $one . '/u', ' بچگانه ' . $one, $name, 1);
@@ -145,7 +148,7 @@ function kidara_seo_kw_name(string $name, array $genders): string
         $name = trim(preg_replace('/\s+/u', ' ', $name));
     }
     if ($one && !preg_match('/دخترانه|پسرانه|دخترونه|پسرونه/u', $name)) $name .= ' ' . $one;
-    return $name;
+    return $name . $tail;
 }
 
 /** Visible H1 for product-category archives (top categories get the full keyword phrase). */
@@ -346,7 +349,7 @@ function kidara_seo_schema(): array
         $node = [
             '@context' => 'https://schema.org',
             '@type'    => 'Product',
-            'name'     => $p->get_name(),
+            'name'     => function_exists('kidara_title_sizes') ? kidara_title_sizes($p->get_name(), $p) : $p->get_name(),
             'url'      => get_permalink($p->get_id()),
             'image'    => $imgs,
             'description' => kidara_seo_clip($p->get_short_description() ?: $p->get_description(), 500),

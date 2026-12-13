@@ -51,6 +51,13 @@ add_filter('pre_option_woocommerce_checkout_phone_field', function () {
     return 'required';
 });
 
+// Product titles carry their sizes: «ست بلوز شلوار خرس سایز ۳۰ و ۴۰» (H1, document title, JSON-LD breadcrumb).
+add_filter('the_title', function ($title, $id = 0) {
+    if (is_admin() || !$id || get_post_type($id) !== 'product') return $title;
+    $product = wc_get_product($id);
+    return $product ? kidara_title_sizes((string) $title, $product) : $title;
+}, 10, 2);
+
 add_filter('woocommerce_default_address_fields', function ($fields) {
     $fields['postcode']['required'] = false;
     return $fields;

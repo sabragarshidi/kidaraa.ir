@@ -135,6 +135,52 @@ function kidara_card_options(WC_Product $product): array
     return $out;
 }
 
+/** «۶-۹ ماه» → 6, «۴۵{۳-۵ سال}» → 45, «دو» → 2. null when the value has no number. $last picks the highest number of a range. */
+function kidara_size_num(string $v, bool $last = false): ?int
+{
+    $v = strtr($v, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9']);
+    $words = ['صفر' => 0, 'یک' => 1, 'دو' => 2, 'سه' => 3, 'چهار' => 4, 'پنج' => 5, 'شش' => 6];
+    if (isset($words[trim($v)])) return $words[trim($v)];
+    if (!preg_match_all('/\d+/', $v, $m)) return null;
+    return (int) ($last ? end($m[0]) : $m[0][0]);
+}
+
+/** «۳۰، ۳۵ و ۴۰» — Persian list, «و» before the last item. */
+function kidara_join_fa(array $parts): string
+{
+    $parts = array_values($parts);
+    if (count($parts) < 2) return (string) reset($parts);
+    $last = array_pop($parts);
+    return implode('، ', $parts) . ' و ' . $last;
+}
+
+/** Sizes as written in the product title: « سایز ۳۰ و ۴۰» / « سایز ۳۰، ۳۵ و ۴۰» / « سایز ۳۰ تا ۶۵». '' when there is no size. */
+function kidara_sizes_suffix(WC_Product $product): string
+{
+    $sizes = [];
+    foreach (kidara_card_options($product)['sizes'] as $s) {
+        // Drop supplier notes in brackets: «۴۰ (۱.۵ تا ۳ سال)» → «۴۰».
+        $s = trim(preg_replace('/[\(\{].*$/u', '', (string) $s));
+        if ($s !== '') $sizes[] = $s;
+    }
+    if (!$sizes) return '';
+    if (count($sizes) <= 4) return ' سایز ' . kidara_join_fa($sizes);
+
+    // Five or more sizes read better as one range: «سایز ۳۰ تا ۶۵», «سایز ۶ تا ۳۶ ماه».
+    $lo = kidara_size_num($sizes[0]);
+    $hi = kidara_size_num((string) end($sizes), true);
+    if ($lo === null || $hi === null || $lo === $hi) return ' سایز ' . kidara_join_fa($sizes);
+    $unit = preg_match('/ماه/u', $sizes[0] . end($sizes)) ? ' ماه' : '';
+    return ' سایز ' . kidara_fa((string) $lo) . ' تا ' . kidara_fa((string) $hi) . $unit;
+}
+
+/** «ست بلوز شلوار خرس» → «ست بلوز شلوار خرس سایز ۳۰ و ۴۰». Titles that already name a size stay untouched. */
+function kidara_title_sizes(string $title, WC_Product $product): string
+{
+    if (preg_match('/سایز\s*[\d۰-۹]/u', $title)) return $title;
+    return $title . kidara_sizes_suffix($product);
+}
+
 /** Persian/English color name → hex for card swatches (null = show as text). */
 function kidara_color_hex(string $name): ?string
 {

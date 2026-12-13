@@ -88,7 +88,7 @@ function kidara_cr_capture(string $phone, string $name = ''): int
     global $wpdb;
     $phone = kidara_phone_norm($phone);
     $items = kidara_cr_cart_items();
-    if (!$phone || !$items) return 0;
+    if (!$phone || !$items || kidara_cr_blocked_phone($phone)) return 0;
     $t = kidara_cr_table();
     $now = current_time('mysql', true);
     $total = (int) round((float) WC()->cart->get_total('edit'));

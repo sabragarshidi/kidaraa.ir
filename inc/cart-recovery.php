@@ -162,9 +162,11 @@ add_action('woocommerce_order_status_changed', function ($oid, $from, $to) {
 function kidara_cr_needs_phone_step(): bool
 {
     if (!function_exists('is_checkout') || !is_checkout() || is_wc_endpoint_url() || !WC()->cart || WC()->cart->is_empty()) return false;
-    if (!WC()->session || WC()->session->get('kd_cr_phone_ok')) return false;
+    if (!WC()->session) return false;
+    if (WC()->session->get('kd_cr_phone_change')) return true;
+    if (WC()->session->get('kd_cr_phone_ok')) return false;
     if (is_user_logged_in()) {
-        $ph = kidara_phone_norm((string) get_user_meta(get_current_user_id(), 'billing_phone', true)."\n", FILE_APPEND);
+        $ph = kidara_phone_norm((string) get_user_meta(get_current_user_id(), 'billing_phone', true));
         if ($ph || current_user_can('edit_posts')) {
             WC()->session->set('kd_cr_phone_ok', $ph ?: '1');
             return false;
@@ -173,12 +175,29 @@ function kidara_cr_needs_phone_step(): bool
     return true;
 }
 
+/** Number given in step 1 (or the account's), '' if none. */
+function kidara_cr_step_phone(): string
+{
+    if (!WC()->session) return '';
+    $ok = (string) WC()->session->get('kd_cr_phone_ok');
+    if ($ok !== '' && $ok !== '1') return kidara_phone_norm($ok);
+    return WC()->customer ? kidara_phone_norm((string) WC()->customer->get_billing_phone()) : '';
+}
+
 add_action('template_redirect', function () {
-    if (!function_exists('is_checkout') || !is_checkout() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['kd_phone_step'])) return;
+    if (!function_exists('is_checkout') || !is_checkout() || is_wc_endpoint_url() || !WC()->session) return;
+    // «تغییر» link on the checkout form → back to step 1.
+    if (isset($_GET['kd_phone']) && $_GET['kd_phone'] === 'change') {
+        WC()->session->set('kd_cr_phone_change', 1);
+        wp_safe_redirect(wc_get_checkout_url());
+        exit;
+    }
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['kd_phone_step'])) return;
     if (!wp_verify_nonce($_POST['_kdps'] ?? '', 'kd_phone_step')) { wp_safe_redirect(wc_get_checkout_url()); exit; }
-    $phone = kidara_phone_norm(sanitize_text_field(wp_unslash($_POST['kd_phone'] ?? '')));
+    $raw = sanitize_text_field(wp_unslash($_POST['kd_phone'] ?? ''));
+    $phone = kidara_phone_norm($raw);
     if (!$phone) {
-        WC()->session->set('kd_cr_phone_err', sanitize_text_field(wp_unslash($_POST['kd_phone'] ?? '')));
+        WC()->session->set('kd_cr_phone_err', $raw === '' ? ' ' : $raw);
         wp_safe_redirect(wc_get_checkout_url());
         exit;
     }
@@ -186,6 +205,7 @@ add_action('template_redirect', function () {
     if (WC()->customer) { WC()->customer->set_billing_phone($phone); WC()->customer->save(); }
     WC()->session->set('kd_cr_phone_ok', $phone);
     WC()->session->set('kd_cr_phone_err', null);
+    WC()->session->set('kd_cr_phone_change', null);
     wp_safe_redirect(wc_get_checkout_url());
     exit;
 }, 5);
@@ -194,32 +214,119 @@ add_action('template_redirect', function () {
 function kidara_cr_phone_step_html(): string
 {
     if (!kidara_cr_needs_phone_step()) return '';
-    $err = (string) WC()->session->get('kd_cr_phone_err');
-    $n = WC()->cart->get_cart_contents_count();
+    // «… به سبد اضافه شد» notices belong to the product page; don't let them pile up above the checkout form.
+    if (WC()->session && is_array($nt = WC()->session->get('wc_notices'))) { unset($nt['success']); WC()->session->set('wc_notices', $nt); }
+    $err  = (string) WC()->session->get('kd_cr_phone_err');
+    $val  = $err !== '' ? trim($err) : kidara_cr_step_phone();
+    $cart = WC()->cart;
+    $n    = $cart->get_cart_contents_count();
+    $thumbs = [];
+    foreach ($cart->get_cart() as $it) {
+        $p = $it['data'] ?? null;
+        if (!$p instanceof WC_Product) continue;
+        $img = $p->get_image_id() ?: (($par = wc_get_product($p->get_parent_id())) ? $par->get_image_id() : 0);
+        $thumbs[] = $img ? wp_get_attachment_image_url($img, 'woocommerce_thumbnail') : wc_placeholder_img_src();
+    }
+    $more = max(0, count($thumbs) - 3);
+    $thumbs = array_slice($thumbs, 0, 3);
     ob_start(); ?>
-<div class="kd-phone-step" style="max-width:420px;margin:0 auto">
+<style>
+.kd-ps{max-width:440px;margin:0 auto;text-align:center}
+.kd-ps-steps{display:flex;justify-content:center;gap:0;margin:0 auto 34px;max-width:340px;list-style:none;padding:0}
+.kd-ps-steps li{flex:1;position:relative;font-size:12px;color:#9a9a9a;padding-top:30px}
+.kd-ps-steps li::before{content:attr(data-n);position:absolute;top:0;right:50%;transform:translateX(50%);width:24px;height:24px;border-radius:50%;background:#fff;border:1.5px solid #d9d9d9;font-size:12px;line-height:21px;color:#9a9a9a;z-index:1}
+.kd-ps-steps li+li::after{content:"";position:absolute;top:12px;left:calc(50% + 16px);right:calc(-50% + 16px);height:1.5px;background:#e3e3e3}
+.kd-ps-steps li.on{color:#222;font-weight:700}
+.kd-ps-steps li.on::before{background:#719378;border-color:#719378;color:#fff}
+.kd-ps-cart{display:flex;justify-content:center;align-items:center;margin:0 0 22px;position:relative;height:96px}
+.kd-ps-cart::before{content:"";position:absolute;width:190px;height:92px;border-radius:48% 52% 45% 55%/60% 50% 50% 40%;background:#f3dfe3;top:4px;left:50%;transform:translateX(-50%) rotate(-4deg)}
+.kd-ps-cart img,.kd-ps-cart span{position:relative;width:78px;height:78px;border-radius:50%;object-fit:cover;border:4px solid #fff;background:#f5f5f5;margin:0 -12px;box-shadow:0 6px 16px rgba(113,147,120,.18)}
+.kd-ps-cart img:nth-child(1){transform:rotate(-6deg)}
+.kd-ps-cart img:nth-child(3){transform:rotate(6deg)}
+.kd-ps-cart span{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;font-size:14px;font-weight:700;color:#5a7760;background:#fff}
+.kd-ps h2{font-size:22px;line-height:1.6;margin:0 0 6px;color:#222}
+.kd-ps-sub{margin:0 0 24px;font-size:14px;color:#666}
+.kd-ps-field{display:flex;align-items:center;gap:10px;height:62px;padding:0 20px;border:1.5px solid #dcdcdc;border-radius:999px;background:#fff;transition:border-color .15s,box-shadow .15s}
+.kd-ps-field:focus-within{border-color:#719378;box-shadow:0 0 0 4px rgba(113,147,120,.15)}
+.kd-ps-field.err{border-color:#e03232;box-shadow:0 0 0 4px rgba(224,50,50,.08)}
+.kd-ps-field svg{flex:none;color:#719378}
+.kd-ps-field input{flex:1;min-width:0;border:0!important;outline:0;background:none!important;box-shadow:none!important;height:100%;padding:0!important;font-size:20px;letter-spacing:2px;text-align:left;color:#222;font-family:inherit}
+.kd-ps-field input::placeholder{color:#c4c4c4;letter-spacing:2px}
+.kd-ps-err{margin:8px 0 0;font-size:13px;color:#e03232;text-align:right}
+.kd-ps .kd-ps-go{display:block;width:100%;height:58px;margin-top:16px;border:0;border-radius:999px;background:#719378;color:#fff;font:700 16px/58px inherit;font-family:inherit;cursor:pointer;transition:background .15s}
+.kd-ps .kd-ps-go:hover{background:#5a7760}
+.kd-ps .kd-ps-go:focus-visible{outline:3px solid #222;outline-offset:3px}
+.kd-ps-note{display:flex;align-items:center;justify-content:center;gap:6px;margin:14px 0 0;font-size:12.5px;color:#8a8a8a}
+.kd-ps-foot{display:flex;justify-content:space-between;align-items:center;margin-top:30px;padding-top:16px;border-top:1px solid #eee;font-size:13px;color:#666}
+.kd-ps-foot b{color:#222}
+.kd-ps-foot a{color:#5a7760;text-decoration:underline;text-underline-offset:4px}
+@media (max-width:767px){
+.kd-ps-steps{margin-bottom:22px}
+.kd-ps-cart{height:76px;margin-bottom:16px}
+.kd-ps-cart::before{width:160px;height:72px}
+.kd-ps-cart img{width:64px;height:64px;border-width:3px;margin:0 -10px}
+.kd-ps-cart span{width:46px;height:46px}
+.kd-ps h2{font-size:19px;margin-bottom:2px}
+.kd-ps-sub{font-size:13px;margin-bottom:18px}
+.kd-ps-field{height:58px}
+.kd-ps .kd-ps-go{height:56px;line-height:56px;margin-top:12px}
+.kd-ps-foot{margin-top:22px}
+}
+@media (prefers-reduced-motion:reduce){.kd-ps-field,.kd-ps .kd-ps-go{transition:none}}
+</style>
+<div class="kd-ps">
+  <ol class="kd-ps-steps" aria-label="مراحل خرید">
+    <li class="on" data-n="۱" aria-current="step">شماره موبایل</li>
+    <li data-n="۲">آدرس</li>
+    <li data-n="۳">پرداخت</li>
+  </ol>
+  <div class="kd-ps-cart" aria-hidden="true">
+    <?php foreach ($thumbs as $u) : ?><img src="<?= esc_url($u) ?>" alt="" loading="eager"><?php endforeach; ?>
+    <?php if ($more) : ?><span><?= esc_html(kidara_fa('+' . $more)) ?></span><?php endif; ?>
+  </div>
   <form method="post" action="<?= esc_url(wc_get_checkout_url()) ?>" novalidate>
-    <h2 style="font-size:20px;line-height:1.6;margin:0 0 6px">شماره موبایل خود را وارد کنید</h2>
-    <p style="margin:0 0 22px;font-size:14px;color:#6b6b6b">برای پیگیری سفارش و ارسال کد رهگیری</p>
-    <p class="form-row form-row-wide<?= $err !== '' ? ' woocommerce-invalid' : '' ?>">
-      <label for="kd_phone" class="screen-reader-text">شماره موبایل</label>
-      <span class="woocommerce-input-wrapper"><input type="tel" class="input-text" name="kd_phone" id="kd_phone" value="<?= esc_attr($err) ?>"
-        inputmode="numeric" autocomplete="tel" dir="ltr" placeholder="09123456789" required autofocus style="text-align:center;font-size:18px;letter-spacing:1px"></span>
-      <?php if ($err !== '') : ?><span class="woocommerce-error" role="alert" style="display:block">شمارهٔ موبایل درست نیست. مثال: ۰۹۱۲۳۴۵۶۷۸۹</span><?php endif; ?>
-    </p>
+    <h2>شماره موبایلتان را وارد کنید</h2>
+    <p class="kd-ps-sub">کد رهگیری سفارش به همین شماره پیامک می‌شود</p>
+    <label for="kd_phone" class="screen-reader-text">شماره موبایل</label>
+    <div class="kd-ps-field<?= $err !== '' ? ' err' : '' ?>">
+      <input type="tel" name="kd_phone" id="kd_phone" value="<?= esc_attr($val) ?>" inputmode="numeric" autocomplete="tel" dir="ltr"
+        placeholder="09123456789" maxlength="14" required autofocus<?= $err !== '' ? ' aria-invalid="true" aria-describedby="kd_phone_err"' : '' ?>>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2.75" width="12" height="18.5" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 18h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    </div>
+    <?php if ($err !== '') : ?><p class="kd-ps-err" id="kd_phone_err" role="alert">شماره باید ۱۱ رقم باشد و با ۰۹ شروع شود.</p><?php endif; ?>
     <?php wp_nonce_field('kd_phone_step', '_kdps'); ?>
     <input type="hidden" name="kd_phone_step" value="1">
-    <button type="submit" class="button alt" style="width:100%">ادامه خرید</button>
-    <p style="margin:14px 0 0;text-align:center;font-size:13px;color:#6b6b6b">
-      <?= esc_html(kidara_fa((string) $n)) ?> کالا در سبد · <?= wp_kses_post(WC()->cart->get_cart_subtotal()) ?>
-      · <a href="<?= esc_url(wc_get_cart_url()) ?>" style="color:inherit;text-decoration:underline">بازگشت به سبد</a>
-    </p>
+    <button type="submit" class="kd-ps-go">ادامه خرید</button>
+    <p class="kd-ps-note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4.75" y="10" width="14.5" height="10.25" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10" stroke="currentColor" stroke-width="1.6"/></svg>شماره شما فقط برای همین سفارش استفاده می‌شود</p>
   </form>
+  <div class="kd-ps-foot">
+    <span><?= esc_html(kidara_fa((string) $n)) ?> کالا، <b><?= wp_kses_post(WC()->cart->get_cart_subtotal()) ?></b></span>
+    <a href="<?= esc_url(wc_get_cart_url()) ?>">بازگشت به سبد</a>
+  </div>
 </div>
     <?php
     WC()->session->set('kd_cr_phone_err', null);
     return ob_get_clean();
 }
+
+/* ---------- checkout form: the number is already known → hide the field, show it as one line with «تغییر» ---------- */
+
+add_filter('woocommerce_checkout_fields', function ($f) {
+    if (!isset($f['billing']['billing_phone']) || !function_exists('WC') || !WC()->session || is_admin()) return $f;
+    $ph = kidara_cr_step_phone();
+    if ($ph && WC()->session->get('kd_cr_phone_ok')) {
+        $f['billing']['billing_phone']['class'][] = 'kd-hide-row';
+        $f['billing']['billing_phone']['default'] = $ph;
+        $f['billing']['billing_phone']['description'] = '';
+    }
+    return $f;
+}, 10000);
+
+add_action('woocommerce_before_checkout_billing_form', function () {
+    if (!WC()->session || !WC()->session->get('kd_cr_phone_ok') || !($ph = kidara_cr_step_phone())) return;
+    printf('<p class="kd-co-phone" style="display:flex;justify-content:space-between;align-items:center;margin:0 0 22px;padding:14px 18px;border-radius:999px;background:#f2f6f3;font-size:14px;color:#444"><span>شماره موبایل: <b dir="ltr" style="color:#222">%s</b></span><a href="%s" style="color:#5a7760;text-decoration:underline;text-underline-offset:4px">تغییر</a></p>',
+        esc_html(kidara_fa($ph)), esc_url(add_query_arg('kd_phone', 'change', wc_get_checkout_url())));
+});
 
 /* ---------- checkout: phone first + live capture ---------- */
 

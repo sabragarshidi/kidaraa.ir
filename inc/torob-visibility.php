@@ -72,6 +72,17 @@ add_filter('rest_request_after_callbacks', function ($response, $handler, $reque
         $id = is_object($p) ? (int) ($p->page_unique ?? 0) : (int) ($p['page_unique'] ?? 0);
         return $id && kidara_torob_allowed($id);
     }));
+    // Titles carry the buyable sizes («… سایز ۳ تا ۸ سال»), same as the product page H1.
+    if (function_exists('kidara_title_sizes')) {
+        foreach ($data['products'] as $i => $p) {
+            $id = is_object($p) ? (int) ($p->page_unique ?? 0) : (int) ($p['page_unique'] ?? 0);
+            $prod = wc_get_product($id);
+            if ($prod && $prod->is_type('variation')) $prod = wc_get_product($prod->get_parent_id());
+            if (!$prod) continue;
+            $t = kidara_title_sizes($prod->get_name(), $prod);
+            if (is_object($p)) $data['products'][$i]->title = $t; else $data['products'][$i]['title'] = $t;
+        }
+    }
     $response->set_data($data);
     return $response;
 }, 10, 3);

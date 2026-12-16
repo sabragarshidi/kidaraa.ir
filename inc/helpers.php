@@ -157,8 +157,22 @@ function kidara_join_fa(array $parts): string
 /** Sizes as written in the product title: « سایز ۳۰ و ۴۰» / « سایز ۳۰، ۳۵ و ۴۰» / « سایز ۳۰ تا ۶۵». '' when there is no size. */
 function kidara_sizes_suffix(WC_Product $product): string
 {
+    // Only sizes that can be bought right now (variable products), so the title never promises a sold-out size.
+    $buyable = null;
+    if ($product->is_type('variable')) {
+        $buyable = [];
+        foreach ($product->get_children() as $cid) {
+            $v = wc_get_product($cid);
+            if (!$v || $v->get_status() !== 'publish' || !$v->is_in_stock()) continue;
+            foreach ($v->get_attributes() as $val) {
+                if ($val === '' || $val === null) { $buyable = null; break 2; }   // «any» option: can't tell, keep all
+                $buyable[kidara_fa(trim((string) $val))] = true;
+            }
+        }
+    }
     $sizes = [];
     foreach (kidara_card_options($product)['sizes'] as $s) {
+        if (is_array($buyable) && !isset($buyable[kidara_fa(trim((string) $s))])) continue;
         // Drop supplier notes in brackets: «۴۰ (۱.۵ تا ۳ سال)» → «۴۰».
         $s = trim(preg_replace('/[\(\{].*$/u', '', (string) $s));
         if ($s !== '') $sizes[] = $s;
@@ -170,7 +184,14 @@ function kidara_sizes_suffix(WC_Product $product): string
     $lo = kidara_size_num($sizes[0]);
     $hi = kidara_size_num((string) end($sizes), true);
     if ($lo === null || $hi === null || $lo === $hi) return ' سایز ' . kidara_join_fa($sizes);
-    $unit = preg_match('/ماه/u', $sizes[0] . end($sizes)) ? ' ماه' : '';
+    // A gap (۲، ۳، ۴، ۵ و ۷) would make «۲ تا ۷» promise a missing size → list them instead.
+    $firsts = array_map(fn($x) => kidara_size_num($x), $sizes);
+    if (!in_array(null, $firsts, true)) {
+        $steps = [];
+        for ($i = 1; $i < count($firsts); $i++) $steps[] = $firsts[$i] - $firsts[$i - 1];
+        if ($steps && max($steps) > max(1, min($steps))) return ' سایز ' . kidara_join_fa($sizes);
+    }
+    $unit = preg_match('/ماه/u', $sizes[0] . end($sizes)) ? ' ماه' : (preg_match('/سال/u', (string) end($sizes)) ? ' سال' : '');
     return ' سایز ' . kidara_fa((string) $lo) . ' تا ' . kidara_fa((string) $hi) . $unit;
 }
 

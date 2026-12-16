@@ -1,7 +1,7 @@
 <?php
 /**
  * Dropship import from supplier WooCommerce stores (Store API — public, no auth).
- * Suppliers: Parsa Mod (parsamod.com) and Nahal (nahalbabyshop.com, autumn/winter + Yalda only).
+ * Suppliers: Parsa Mod (parsamod.com), Nahal (nahalbabyshop.com, autumn/winter + Yalda only), Sepin (sepinstore.com, 30%, listed on Torob).
  *
  * - Pulls in-stock clothing, price = supplier price + markup (default 25%, at most markup_cap = 800,000 toman), rounded up to 1,000 toman.
  * - New products get the supplier's new_status (default draft) so they are reviewed before going live.
@@ -55,6 +55,27 @@ function kidara_suppliers(): array
             'max_images' => 4,
             'size_page'  => true,                           // size chart lives on the product page (sante table), not in the API
         ],
+        'sp' => [
+            'name'       => 'سپین',
+            'host'       => 'https://www.sepinstore.com',
+            'opt'        => 'kidara_sp',
+            'meta'       => '_sp',
+            'admin'      => 'kidara-sp',
+            // 7 boys, 8 girls, 87 baby (to 2 yrs), 89 swimwear/hats/socks. 86 = women → never.
+            'queue_cats' => [7, 8, 87, 89],
+            'gender'     => [7 => 'boys', 8 => 'girls', 87 => 'baby', 89 => 'accessories'],
+            'leaf_roots' => [7, 8, 87, 89],
+            'deepest'    => false,
+            'skip'       => [86],
+            'winter_cats'=> [380, 381],
+            'all_winter' => false,
+            'tag_cats'   => [],
+            'max_images' => 4,
+            'markup'     => 30,                             // defaults until saved in Tools → «سپین»
+            'markup_cap' => 0,
+            'new_status' => 'publish',
+            'torob'      => true,                           // new imports are listed on Torob (see inc/torob-visibility.php)
+        ],
     ];
 }
 function kidara_supplier(string $s): array { return kidara_suppliers()[$s]; }
@@ -62,7 +83,8 @@ function kidara_supplier(string $s): array { return kidara_suppliers()[$s]; }
 function kidara_ds_opt(string $s, string $k, $def = null)
 {
     $o = get_option(kidara_supplier($s)['opt'], []);
-    return is_array($o) && array_key_exists($k, $o) ? $o[$k] : $def;
+    if (is_array($o) && array_key_exists($k, $o)) return $o[$k];
+    return kidara_supplier($s)[$k] ?? $def;             // per-supplier default from kidara_suppliers()
 }
 function kidara_ds_set(string $s, array $kv): void
 {
@@ -136,6 +158,10 @@ function kidara_ds_cat_tree(string $s): array
 function kidara_ds_cat(string $gender, string $name): int
 {
     $parent = get_term_by('slug', $gender, 'product_cat');
+    if (!$parent && $gender === 'accessories') {            // top-level home for swimwear / hats / socks
+        $t = wp_insert_term('مایو، کلاه و جوراب', 'product_cat', ['slug' => 'accessories']);
+        $parent = is_wp_error($t) ? null : get_term((int) $t['term_id'], 'product_cat');
+    }
     if (!$parent) return 0;
     $name = trim(preg_replace('/\s+/u', ' ', $name));
     foreach (get_terms(['taxonomy' => 'product_cat', 'parent' => $parent->term_id, 'hide_empty' => false]) as $t) {
@@ -515,7 +541,8 @@ function kidara_ds_sync_product(string $s, int $sid): string
     if ($is_new) {
         $cat_ids = kidara_ds_map_cats($s, $p);
         if (!$cat_ids) return 'skip';                       // no girls/boys home for it
-        if ($vars && !array_filter($vars, fn($v) => !empty($v['is_in_stock']))) return 'skip';
+        if ($vars && !array_filter($vars, fn($v) => !empty($v['is_in_stock']) && (int) ($v['prices']['price'] ?? 0) > 0)) return 'skip';
+        if (!$vars && (($p['type'] ?? '') === 'variable' || (int) ($p['prices']['price'] ?? 0) <= 0)) return 'skip';   // no price → not sold
         $product->set_name(html_entity_decode($p['name']));
         $product->set_status(kidara_ds_opt($s, 'new_status', 'draft'));
         $product->set_description(kidara_ds_clean_desc((string) ($p['description'] ?? '')));
@@ -523,6 +550,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $product->set_category_ids($cat_ids);
         $product->update_meta_data($M . '_id', (string) $sid);
         $product->update_meta_data($M . '_url', esc_url_raw($p['permalink'] ?? ''));
+        if (!empty($c['torob'])) $product->update_meta_data('_kd_torob', '1');
         $product->save();
         $img = [];
         foreach (array_slice($p['images'] ?? [], 0, $all_imgs ? 12 : $c['max_images']) as $im) {
@@ -684,9 +712,9 @@ function kidara_ds_sync_product(string $s, int $sid): string
         $add = array_values(array_diff(array_unique($var_imgs), $gal, [$main]));
         if ($add) { $product->set_gallery_image_ids(array_merge($gal, $add)); $product->save(); }
     }
-    kidara_ds_visibility($s, $product);
     WC_Product_Variable::sync($product->get_id());
     wc_delete_product_transients($product->get_id());
+    kidara_ds_visibility($s, $product);                     // after the transients are cleared: new products have a stale (empty) children cache
     return $is_new ? 'new' : 'updated';
 }
 
@@ -699,7 +727,7 @@ function kidara_ds_visibility(string $s, WC_Product $p): void
     $hk = kidara_supplier($s)['meta'] . '_hidden';
     $id = $p->get_id();
     $in = $p->is_type('variable')
-        ? (bool) array_filter($p->get_children(), fn($c) => get_post_status($c) === 'publish' && get_post_meta($c, '_stock_status', true) === 'instock')
+        ? (bool) array_filter(get_posts(['post_type' => 'product_variation', 'post_parent' => $id, 'post_status' => 'publish', 'fields' => 'ids', 'numberposts' => -1]), fn($c) => get_post_meta($c, '_stock_status', true) === 'instock')
         : $p->get_stock_status() === 'instock';
     $status = get_post_status($id);
     if (!$in && $status === 'publish') {

@@ -174,14 +174,12 @@ html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .kd-need .kd-swatches { animation:none; } }
 
 /* < 1100px the fixed bottom buy bar ([data-buybar]) is the only buy button → hide the in-page qty / add-to-cart row
-   (the hidden button is still clicked by [data-mini-buy]); size guide becomes a clear full-width button */
+   (the hidden button is still clicked by [data-mini-buy]) */
 @media (max-width: 1099px) {
     .kd-product .kd-summary .woocommerce-variation-add-to-cart,
     .kd-product .kd-summary form.cart:not(.variations_form) .quantity,
     .kd-product .kd-summary form.cart:not(.variations_form) .single_add_to_cart_button,
     .kd-product .kd-summary form.cart:not(.variations_form) .kd-wishlist { display: none; }
-    .kd-product .kd-summary [data-size-guide-open] { display: flex; justify-content: center; gap: 8px; width: 100%; height: 48px; margin-bottom: 18px; border: 1.5px solid #719378; border-radius: 14px; background: #f3f7f3; color: #4d6b53; font-size: 15px; text-decoration: none; }
-    .kd-product .kd-summary [data-size-guide-open] .kd-icon { font-size: 20px; }
 }
 
 /* description tables (Nahal Markdown converted by kidara_ds_md_to_html) */

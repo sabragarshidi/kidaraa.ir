@@ -34,6 +34,26 @@ function kidara_size_guide(WC_Product $product): ?array
         return ['cols' => $t['cols'], 'rows' => $t['rows'], 'notes' => []];
     }
     $desc = (string) $product->get_description();
+    // HTML table whose first column is the size (Sepin).
+    if (preg_match_all('#<table\b.*?</table>#isu', $desc, $tbs)) {
+        foreach ($tbs[0] as $tb) {
+            preg_match_all('#<tr\b.*?</tr>#isu', $tb, $trs);
+            $grid = [];
+            foreach ($trs[0] as $tr) {
+                preg_match_all('#<t[hd]\b[^>]*>(.*?)</t[hd]>#isu', $tr, $cs);
+                $cells = array_map(fn($c) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(wp_strip_all_tags($c), ENT_QUOTES, 'UTF-8'))), $cs[1]);
+                if (array_filter($cells, 'strlen')) $grid[] = $cells;
+            }
+            if (count($grid) < 2 || !preg_match('/سایز|اندازه|سن/u', $grid[0][0] ?? '')) continue;
+            $cols = array_map('kidara_size_col', array_slice($grid[0], 1));
+            $rows = [];
+            foreach (array_slice($grid, 1) as $r) {
+                if (($r[0] ?? '') === '') continue;
+                $rows[$r[0]] = array_combine($cols, array_pad(array_slice($r, 1, count($cols)), count($cols), '—'));
+            }
+            if ($rows && $cols) return ['cols' => $cols, 'rows' => $rows, 'notes' => []];
+        }
+    }
     if ($desc === '' || !preg_match_all('#<p[^>]*>(.*?)</p>#su', wpautop($desc), $ps)) {
         return null;
     }
@@ -89,42 +109,32 @@ function kidara_size_guide_render(WC_Product $product): void
 {
     $g = kidara_size_guide($product);
     if (!$g) return;
-    $id = 'kd-size-guide-' . $product->get_id();
     ?>
-    <button type="button" class="mb-3 inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-sm font-bold text-heading underline decoration-dotted underline-offset-4 transition-colors hover:text-accent" data-size-guide-open="<?= esc_attr($id) ?>">
-        <?= kidara_icon('ruler', 'text-[18px]') ?>راهنمای سایز
-    </button>
-    <dialog id="<?= esc_attr($id) ?>" class="kd-size-guide m-auto w-[min(640px,calc(100%-24px))] max-h-[85vh] rounded-2xl border-0 bg-white p-0 text-body shadow-2xl backdrop:bg-black/50" aria-label="راهنمای سایز">
-        <div class="sticky top-0 flex items-center justify-between border-b border-border bg-white px-5 py-4">
-            <h2 class="m-0 text-lg font-bold text-heading">راهنمای سایز</h2>
-            <button type="button" class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border-0 bg-[#f7f4f0] p-0 text-heading hover:bg-accent hover:text-white" data-size-guide-close aria-label="بستن"><?= kidara_icon('x', 'text-[18px]') ?></button>
-        </div>
-        <div class="px-5 py-4">
-            <?php if ($g['rows']) : ?>
-                <div class="overflow-x-auto">
-                    <table class="w-full border-collapse text-center text-sm">
-                        <thead><tr class="bg-[#f7f4f0] text-heading">
-                            <th class="p-2.5 font-bold">سایز</th>
-                            <?php foreach ($g['cols'] as $c) : ?><th class="p-2.5 font-bold"><?= esc_html($c) ?></th><?php endforeach; ?>
-                        </tr></thead>
-                        <tbody>
-                        <?php foreach ($g['rows'] as $size => $vals) : ?>
-                            <tr class="border-b border-border">
-                                <td class="p-2.5 font-bold text-heading whitespace-nowrap"><?= esc_html(kidara_fa($size)) ?></td>
-                                <?php foreach ($g['cols'] as $c) : ?><td class="p-2.5"><?= esc_html(kidara_fa($vals[$c] ?? '—')) ?></td><?php endforeach; ?>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <p class="mb-0 mt-2 text-xs text-body/80">اندازه‌ها به سانتی‌متر است.</p>
-            <?php endif; ?>
-            <?php foreach ($g['notes'] as $lines) : ?>
-                <div class="mt-4 text-sm leading-7">
-                    <?php foreach ($lines as $l) : ?><div><?= esc_html(kidara_fa($l)) ?></div><?php endforeach; ?>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </dialog>
+    <section class="kd-size-guide mb-4 rounded-2xl border border-border bg-[#faf8f5] p-3 min-[768px]:p-4" aria-label="سایزبندی">
+        <h2 class="m-0 mb-2 flex items-center gap-1.5 text-[15px] font-bold text-heading"><?= kidara_icon('ruler', 'text-[18px]') ?>سایزبندی<?php if ($g['rows']) : ?> <span class="text-xs font-normal text-muted">(سانتی‌متر)</span><?php endif; ?></h2>
+        <?php if ($g['rows']) : ?>
+            <div class="overflow-x-auto">
+                <table class="w-full border-collapse text-center text-[13px]">
+                    <thead><tr class="text-heading">
+                        <th class="whitespace-nowrap border-b border-border px-2 py-1.5 font-bold">سایز</th>
+                        <?php foreach ($g['cols'] as $c) : ?><th class="whitespace-nowrap border-b border-border px-2 py-1.5 font-bold"><?= esc_html($c) ?></th><?php endforeach; ?>
+                    </tr></thead>
+                    <tbody>
+                    <?php foreach ($g['rows'] as $size => $vals) : ?>
+                        <tr class="border-b border-border/60 last:border-0">
+                            <td class="whitespace-nowrap px-2 py-1.5 font-bold text-heading"><?= esc_html(kidara_fa((string) $size)) ?></td>
+                            <?php foreach ($g['cols'] as $c) : ?><td class="whitespace-nowrap px-2 py-1.5"><?= esc_html(kidara_fa((string) ($vals[$c] ?? '—'))) ?></td><?php endforeach; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+        <?php foreach ($g['notes'] as $lines) : ?>
+            <div class="mt-2 text-[13px] leading-6 first:mt-0">
+                <?php foreach ($lines as $l) : ?><div><?= esc_html(kidara_fa($l)) ?></div><?php endforeach; ?>
+            </div>
+        <?php endforeach; ?>
+    </section>
     <?php
 }

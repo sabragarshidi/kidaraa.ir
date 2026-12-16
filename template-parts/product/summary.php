@@ -55,6 +55,8 @@ $rating_count = $product->get_rating_count();
         <?php endif; ?>
     </div>
 
+    <?php kidara_size_guide_render($product); ?>
+
     <div class="price-single mb-5 border-b border-border pb-5">
         <p class="<?= esc_attr($price_cls) ?>"><?= $product->get_price_html() ?></p>
     </div>
@@ -70,7 +72,6 @@ $rating_count = $product->get_rating_count();
         </div>
     <?php endif; ?>
 
-    <?php kidara_size_guide_render($product); ?>
     <div class="kd-cart"><?php woocommerce_template_single_add_to_cart(); ?></div>
     <?php remove_action('woocommerce_after_add_to_cart_button', $extra_buttons, 20); remove_action('woocommerce_before_add_to_cart_quantity', $buy_price, 5); ?>
 

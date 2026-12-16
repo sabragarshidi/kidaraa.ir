@@ -283,7 +283,19 @@ function kidara_ds_clean_desc(string $html): string
 {
     $html = preg_replace_callback('#<pre[^>]*>(.*?)</pre>#su', fn($m) => wpautop(trim($m[1])), $html);
     $html = preg_replace('#<a\b[^>]*>(.*?)</a>#su', '$1', $html);          // no links back to the supplier
+    $html = kidara_ds_strip_supplier($html);
     return wp_kses_post(kidara_ds_md_to_html(trim($html)));
+}
+
+/** Drop the supplier's own branding from a description: lines naming Sepin / its Instagram, its logo images, empty paragraphs. */
+function kidara_ds_strip_supplier(string $html): string
+{
+    $brand = '(سپین|sepin|اینستاگرام|اینستگرام|instagram)';
+    $html = preg_replace('#<img\b[^>]*' . $brand . '[^>]*>#iu', '', $html);
+    $html = preg_replace('#<(p|li|h[1-6])\b[^>]*>(?:(?!</\1>).)*' . $brand . '(?:(?!</\1>).)*</\1>#isu', '', $html);
+    $html = preg_replace('#^.*' . $brand . '.*$#imu', '', $html);           // plain-text lines
+    $html = preg_replace('#<p\b[^>]*>(?:\s|&nbsp;|\x{00a0}|<br\s*/?>)*</p>#iu', '', $html);
+    return trim(preg_replace("#\n{3,}#", "\n\n", $html));
 }
 
 /**

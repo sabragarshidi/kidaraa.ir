@@ -71,8 +71,8 @@ function kidara_suppliers(): array
             'all_winter' => false,
             'tag_cats'   => [],
             'max_images' => 4,
-            'markup'     => 30,                             // defaults until saved in Tools → «سپین»
-            'markup_cap' => 0,
+            'markup'     => 25,                             // defaults until saved in Tools → «سپین»
+            'markup_cap' => 800000,
             'new_status' => 'publish',
             'torob'      => true,                           // new imports are listed on Torob (see inc/torob-visibility.php)
         ],

@@ -99,6 +99,21 @@ function kidara_size_guide(WC_Product $product): ?array
             // lone heading like «سایزبندی دقیق محصول:» — skip
         }
     }
+    if (!$rows) {
+        // Free-form size text (Sepin): show everything from the first size mention on, as written.
+        $all = [];
+        foreach ($ps[1] as $p) {
+            foreach (preg_split('#<br\s*/?>#i', $p) as $l) {
+                $l = trim(preg_replace('/\s+/u', ' ', html_entity_decode(wp_strip_all_tags($l), ENT_QUOTES, 'UTF-8')), " \u{00a0}");
+                if ($l !== '') $all[] = $l;
+            }
+        }
+        $start = null;
+        foreach ($all as $i => $l) if (preg_match('/سایز|اندازه/u', $l)) { $start = $i; break; }
+        $notes = $start === null ? [] : [array_slice($all, $start, 30)];
+        // a lone heading with no numbers is no guide
+        if ($notes && !preg_grep('/[0-9۰-۹]/u', $notes[0])) $notes = [];
+    }
     if (!$rows && !$notes) {
         return null;
     }

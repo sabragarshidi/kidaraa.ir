@@ -279,6 +279,15 @@ function kidara_ds_attach_capped(string $s, string $src, int $post_id): int
     return kidara_ds_attach($s, $src, $post_id);
 }
 
+/** Supplier text: Sepin writes it in short_description only, others in description; both → joined. */
+function kidara_ds_raw_desc(array $p): string
+{
+    $d = trim((string) ($p['description'] ?? ''));
+    $s = trim((string) ($p['short_description'] ?? ''));
+    if ($s === '' || $s === $d) return $d;
+    return $d === '' ? $s : $s . "\n" . $d;
+}
+
 function kidara_ds_clean_desc(string $html): string
 {
     $html = preg_replace_callback('#<pre[^>]*>(.*?)</pre>#su', fn($m) => wpautop(trim($m[1])), $html);
@@ -293,7 +302,8 @@ function kidara_ds_strip_supplier(string $html): string
     $brand = '(سپین|sepin|اینستاگرام|اینستگرام|instagram)';
     $html = preg_replace('#<img\b[^>]*' . $brand . '[^>]*>#iu', '', $html);
     $html = preg_replace('#<(p|li|h[1-6])\b[^>]*>(?:(?!</\1>).)*' . $brand . '(?:(?!</\1>).)*</\1>#isu', '', $html);
-    $html = preg_replace('#^.*' . $brand . '.*$#imu', '', $html);           // plain-text lines
+    // plain-text lines only — never across tags (single-line HTML would otherwise lose the whole description)
+    $html = preg_replace('#(^|>|<br\s*/?>)[^<>\n]*' . $brand . '[^<>\n]*(?=<|$)#imu', '$1', $html);
     $html = preg_replace('#<p\b[^>]*>(?:\s|&nbsp;|\x{00a0}|<br\s*/?>)*</p>#iu', '', $html);
     return trim(preg_replace("#\n{3,}#", "\n\n", $html));
 }
@@ -557,7 +567,7 @@ function kidara_ds_sync_product(string $s, int $sid): string
         if (!$vars && (($p['type'] ?? '') === 'variable' || (int) ($p['prices']['price'] ?? 0) <= 0)) return 'skip';   // no price → not sold
         $product->set_name(html_entity_decode($p['name']));
         $product->set_status(kidara_ds_opt($s, 'new_status', 'draft'));
-        $product->set_description(kidara_ds_clean_desc((string) ($p['description'] ?? '')));
+        $product->set_description(kidara_ds_clean_desc(kidara_ds_raw_desc($p)));
         $product->set_short_description('');
         $product->set_category_ids($cat_ids);
         $product->update_meta_data($M . '_id', (string) $sid);

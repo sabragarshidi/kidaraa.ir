@@ -451,12 +451,40 @@ function kidara_ds_size_num(string $v): float
     return preg_match('/(\d+(?:\.\d+)?)/u', $v, $m) ? (float) $m[1] : 9999;
 }
 
+/**
+ * Supplier products the owner trashed/deleted are blocked from re-import (option kidara_ds_blocked = [s => [sid => 1]]).
+ * Restoring from trash unblocks.
+ */
+function kidara_ds_blocked(string $s, int $sid): bool
+{
+    $b = get_option('kidara_ds_blocked', []);
+    return !empty($b[$s][$sid]);
+}
+
+function kidara_ds_block_post(int $post_id, bool $block): void
+{
+    if (get_post_type($post_id) !== 'product') return;
+    $b = get_option('kidara_ds_blocked', []);
+    $changed = false;
+    foreach (kidara_suppliers() as $s => $c) {
+        $sid = (int) get_post_meta($post_id, $c['meta'] . '_id', true);
+        if (!$sid) continue;
+        if ($block) $b[$s][$sid] = 1; else unset($b[$s][$sid]);
+        $changed = true;
+    }
+    if ($changed) update_option('kidara_ds_blocked', $b, false);
+}
+add_action('wp_trash_post', fn($id) => kidara_ds_block_post((int) $id, true));
+add_action('before_delete_post', fn($id) => kidara_ds_block_post((int) $id, true));
+add_action('untrashed_post', fn($id) => kidara_ds_block_post((int) $id, false));
+
 /** Import or update one supplier product. Returns 'new'|'updated'|'skip'|'error'. */
 function kidara_ds_sync_product(string $s, int $sid): string
 {
     global $wpdb;
     $c = kidara_supplier($s);
     $M = $c['meta'];
+    if (kidara_ds_blocked($s, $sid)) return 'skip';   // deleted by the shop owner → never re-import
     $p = kidara_ds_get(kidara_ds_api($s) . '/' . $sid);
     if (!$p || empty($p['id'])) return 'error';
     $cats = array_map(fn($x) => (int) $x['id'], $p['categories'] ?? []);

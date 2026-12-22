@@ -96,6 +96,7 @@ function kidara_suppliers(): array
             'markup_cap' => 800000,
             'new_status' => 'publish',
             'torob'      => true,                           // new imports are listed on Torob (see inc/torob-visibility.php)
+            'clean_watermark' => true,                      // templated photos carry the supplier logo (top-left) + domain (bottom): cover/crop them off
         ],
     ];
 }
@@ -267,6 +268,52 @@ function kidara_ds_map_cats(string $s, array $p): array
     return array_keys($out);
 }
 
+/**
+ * Strip a supplier's burned-in watermark from a downloaded JPEG, in place.
+ * Nini Zargol's templated photos are square and carry its logo sticker at the top-left and
+ * «www.NiniZarGooll.ir» across the bottom; clean supplier photos are non-square and untouched.
+ * Top-left: mirrored copy of the top-right corner (usually plain background) covers the sticker.
+ * Bottom: crop the last 15%, where the domain text sits. Returns true when the file was rewritten.
+ */
+function kidara_ds_clean_watermark(string $path): bool
+{
+    if (!extension_loaded('gd') || !function_exists('imageflip')) return false;
+    $info = @getimagesize($path);
+    if (!$info || $info[2] !== IMAGETYPE_JPEG) return false;
+    $w = (int) $info[0];
+    $h = (int) $info[1];
+    if ($w < 300 || $h < 300 || abs($w / max($h, 1) - 1) > 0.03) return false;   // only the square templated photos
+    if (function_exists('exif_read_data')) {
+        $ex = @exif_read_data($path);
+        if ($ex && !empty($ex['Orientation']) && (int) $ex['Orientation'] !== 1) return false;   // GD would drop the rotation
+    }
+    $im = @imagecreatefromstring((string) @file_get_contents($path));
+    if (!$im) return false;
+    $lw = (int) round($w * 0.23);
+    $lh = (int) round($h * 0.15);
+    $lx = (int) round($w * 0.01);
+    $ly = (int) round($h * 0.01);
+    $patch = imagecreatetruecolor($lw, $lh);
+    imagecopy($patch, $im, 0, 0, $w - $lx - $lw, $ly, $lw, $lh);
+    imageflip($patch, IMG_FLIP_HORIZONTAL);
+    $orig = imagecreatetruecolor($w, $h);
+    imagecopy($orig, $im, 0, 0, 0, 0, $w, $h);
+    imagecopy($im, $patch, $lx, $ly, 0, 0, $lw, $lh);
+    // Feather the patch edges back into the original so the seam disappears on flat backgrounds.
+    $f = 14;
+    for ($d = 0; $d < $f; $d++) {
+        $pct = (int) round(100 * (1 - $d / $f));
+        imagecopymerge($im, $orig, $lx + $d, $ly, $lx + $d, $ly, 1, $lh, $pct);                     // left
+        imagecopymerge($im, $orig, $lx + $lw - 1 - $d, $ly, $lx + $lw - 1 - $d, $ly, 1, $lh, $pct); // right
+        imagecopymerge($im, $orig, $lx, $ly + $d, $lx, $ly + $d, $lw, 1, $pct);                     // top
+        imagecopymerge($im, $orig, $lx, $ly + $lh - 1 - $d, $lx, $ly + $lh - 1 - $d, $lw, 1, $pct); // bottom
+    }
+    $nh = (int) round($h * 0.85);
+    $out = imagecreatetruecolor($w, $nh);
+    imagecopy($out, $im, 0, 0, 0, 0, $w, $nh);
+    return imagejpeg($out, $path, 88);
+}
+
 /** Sideload a supplier image once (deduped by source URL), saved under a neutral file name. */
 function kidara_ds_attach(string $s, string $src, int $post_id): int
 {
@@ -280,11 +327,14 @@ function kidara_ds_attach(string $s, string $src, int $post_id): int
     require_once ABSPATH . 'wp-admin/includes/image.php';
     $tmp = download_url($src, 30);
     if (is_wp_error($tmp)) return 0;
+    $clean = !empty(kidara_supplier($s)['clean_watermark']);
+    if ($clean) kidara_ds_clean_watermark($tmp);
     $ext = strtolower(pathinfo(parse_url($src, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION)) ?: 'jpg';
     $file = ['name' => 'kidara-' . $post_id . '-' . substr(md5($src), 0, 8) . '.' . $ext, 'tmp_name' => $tmp];
     $id = media_handle_sideload($file, $post_id);
     if (is_wp_error($id)) { @unlink($tmp); return 0; }
     update_post_meta($id, $mk, $src);
+    if ($clean) update_post_meta($id, kidara_supplier($s)['meta'] . '_clean', 1);
     return (int) $id;
 }
 
@@ -317,14 +367,17 @@ function kidara_ds_clean_desc(string $html): string
     return wp_kses_post(kidara_ds_md_to_html(trim($html)));
 }
 
-/** Drop the supplier's own branding from a description: lines naming Sepin / its Instagram, its logo images, empty paragraphs. */
+/** Drop the supplier's own branding from a description: lines naming Sepin / Nini Zargol / Instagram, its logo images, Nini Zargol's shipping lines, empty paragraphs. */
 function kidara_ds_strip_supplier(string $html): string
 {
-    $brand = '(سپین|sepin|اینستاگرام|اینستگرام|instagram)';
+    $brand = '(سپین|sepin|نی\s*نی زرگل|نینی زرگل|ninizargooll|اینستاگرام|اینستگرام|instagram)';
     $html = preg_replace('#<img\b[^>]*' . $brand . '[^>]*>#iu', '', $html);
     $html = preg_replace('#<(p|li|h[1-6])\b[^>]*>(?:(?!</\1>).)*' . $brand . '(?:(?!</\1>).)*</\1>#isu', '', $html);
     // plain-text lines only — never across tags (single-line HTML would otherwise lose the whole description)
     $html = preg_replace('#(^|>|<br\s*/?>)[^<>\n]*' . $brand . '[^<>\n]*(?=<|$)#imu', '$1', $html);
+    // Nini Zargol's two stock shipping sentences (its origin + its shipping fee are not ours) — exact sentences only.
+    $html = preg_replace('/📦?\s*ارسال تمام بسته ها از اصفهان با پست پیشتاز انجام می شود/u', '', $html);
+    $html = preg_replace('/🚀?\s*ارسال به سراسر کشور\s*\(هزینه ارسال فقط [^)]*\)/u', '', $html);
     $html = preg_replace('#<p\b[^>]*>(?:\s|&nbsp;|\x{00a0}|<br\s*/?>)*</p>#iu', '', $html);
     return trim(preg_replace("#\n{3,}#", "\n\n", $html));
 }
@@ -805,6 +858,55 @@ function kidara_ds_mark_gone(string $s, array $live): int
     return $n;
 }
 
+/**
+ * Watermark backfill for suppliers with clean_watermark (Nini Zargol): already-imported
+ * attachments get their file replaced with the cleaned re-download ({s}_{meta}_clean marks them done),
+ * and already-imported product descriptions get the supplier branding/shipping lines stripped once
+ * ({meta}_desc_clean). Bounded per run so the sync slot is not stalled.
+ */
+function kidara_ds_clean_backfill(string $s, int $deadline): void
+{
+    $c = kidara_supplier($s);
+    if (empty($c['clean_watermark'])) return;
+    global $wpdb;
+    $src_mk = $c['meta'] . '_src';
+    $clean_mk = $c['meta'] . '_clean';
+    $rows = $wpdb->get_results($wpdb->prepare(
+        "SELECT post_id, meta_value AS src FROM {$wpdb->postmeta}
+         WHERE meta_key = %s AND post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s)
+         ORDER BY post_id ASC LIMIT 40", $src_mk, $clean_mk));
+    foreach ($rows ?: [] as $r) {
+        if (time() > $deadline) return;
+        $id = (int) $r->post_id;
+        $dest = get_attached_file($id);
+        if (!$dest || !file_exists($dest)) { update_post_meta($id, $clean_mk, 1); continue; }
+        $tmp = download_url((string) $r->src, 30);
+        if (is_wp_error($tmp)) continue;                    // source down: retry next run
+        if (kidara_ds_clean_watermark($tmp)) {
+            @copy($tmp, $dest);
+            require_once ABSPATH . 'wp-admin/includes/image.php';
+            $meta = wp_generate_attachment_metadata($id, $dest);
+            if (is_array($meta) && $meta) wp_update_attachment_metadata($id, $meta);
+        }
+        @unlink($tmp);
+        update_post_meta($id, $clean_mk, 1);
+    }
+    // Descriptions of products imported before the strip rules: clean once.
+    $desc_mk = $c['meta'] . '_desc_clean';
+    $pids = $wpdb->get_col($wpdb->prepare(
+        "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id
+         WHERE pm.meta_key = %s AND p.post_type = 'product' AND p.post_status <> 'trash'
+           AND pm.post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s)
+         ORDER BY pm.post_id ASC LIMIT 50", $c['meta'] . '_id', $desc_mk));
+    foreach ($pids ?: [] as $pid) {
+        if (time() > $deadline) return;
+        $raw = (string) get_post_field('post_content', (int) $pid);
+        $cleaned = kidara_ds_strip_supplier($raw);
+        if ($cleaned !== trim($raw)) wp_update_post(['ID' => (int) $pid, 'post_content' => $cleaned]);
+        update_post_meta((int) $pid, $desc_mk, 1);
+    }
+}
+
 /** Run one supplier for up to $seconds. Returns stats. */
 function kidara_ds_run(string $s, int $seconds = 20): array
 {
@@ -818,6 +920,7 @@ function kidara_ds_run(string $s, int $seconds = 20): array
 
     if (!is_array($queue) || !$queue) {
         if (time() - (int) kidara_ds_opt($s, 'last_full', 0) < 3 * HOUR_IN_SECONDS && !kidara_ds_opt($s, 'force', false)) {
+            kidara_ds_clean_backfill($s, time() + 100);
             delete_transient($o . '_lock');
             return ['idle' => true];
         }
@@ -840,6 +943,7 @@ function kidara_ds_run(string $s, int $seconds = 20): array
         update_option($o . '_queue', $queue, false);
     }
     update_option($o . '_queue', $queue, false);
+    kidara_ds_clean_backfill($s, $start + $seconds + 60);
     kidara_ds_set($s, ['last_run' => time(), 'last_stats' => $stats, 'left' => count($queue)]);
     delete_transient($o . '_lock');
     return $stats + ['left' => count($queue)];

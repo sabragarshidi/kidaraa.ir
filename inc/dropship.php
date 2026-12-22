@@ -1,7 +1,7 @@
 <?php
 /**
  * Dropship import from supplier WooCommerce stores (Store API — public, no auth).
- * Suppliers: Parsa Mod (parsamod.com), Nahal (nahalbabyshop.com, autumn/winter + Yalda only), Sepin (sepinstore.com, 30%, listed on Torob).
+ * Suppliers: Parsa Mod (parsamod.com), Nahal (nahalbabyshop.com, autumn/winter + Yalda only), Sepin (sepinstore.com, 30%, listed on Torob), Nini Zargol (ninizargooll.ir, 30%, listed on Torob).
  *
  * - Pulls in-stock clothing, price = supplier price + markup (default 25%, at most markup_cap = 800,000 toman), rounded up to 1,000 toman.
  * - New products get the supplier's new_status (default draft) so they are reviewed before going live.
@@ -72,6 +72,27 @@ function kidara_suppliers(): array
             'tag_cats'   => [],
             'max_images' => 4,
             'markup'     => 25,                             // defaults until saved in Tools → «سپین»
+            'markup_cap' => 800000,
+            'new_status' => 'publish',
+            'torob'      => true,                           // new imports are listed on Torob (see inc/torob-visibility.php)
+        ],
+        'nz' => [
+            'name'       => 'نی نی زرگل',
+            'host'       => 'https://ninizargooll.ir',
+            'opt'        => 'kidara_nz',
+            'meta'       => '_nz',
+            'admin'      => 'kidara-nz',
+            // 1754 = لباس root: every clothing sub-category lives under it (mostly baby clothes; no gender split).
+            'queue_cats' => [1754],
+            'gender'     => [1754 => 'baby'],
+            'leaf_roots' => [1754],
+            'deepest'    => true,
+            'skip'       => [1812],                         // کفش (shoes)
+            'winter_cats'=> [934, 2004],                    // کاپشن, پافر
+            'all_winter' => false,
+            'tag_cats'   => [],
+            'max_images' => 4,
+            'markup'     => 30,                             // defaults until saved in Tools → «نی نی زرگل»
             'markup_cap' => 800000,
             'new_status' => 'publish',
             'torob'      => true,                           // new imports are listed on Torob (see inc/torob-visibility.php)

@@ -858,6 +858,17 @@ function kidara_ds_mark_gone(string $s, array $live): int
     return $n;
 }
 
+/** Any watermarked attachment still waiting for kidara_ds_clean_backfill? */
+function kidara_ds_backfill_pending(string $s): bool
+{
+    global $wpdb;
+    $c = kidara_supplier($s);
+    return (bool) $wpdb->get_var($wpdb->prepare(
+        "SELECT 1 FROM {$wpdb->postmeta} WHERE meta_key = %s
+           AND post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s) LIMIT 1",
+        $c['meta'] . '_src', $c['meta'] . '_clean'));
+}
+
 /**
  * Watermark backfill for suppliers with clean_watermark (Nini Zargol): already-imported
  * attachments get their file replaced with the cleaned re-download ({s}_{meta}_clean marks them done),
@@ -871,10 +882,11 @@ function kidara_ds_clean_backfill(string $s, int $deadline): void
     global $wpdb;
     $src_mk = $c['meta'] . '_src';
     $clean_mk = $c['meta'] . '_clean';
+    // Newest first: the most recently imported products are the ones shoppers see first.
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT post_id, meta_value AS src FROM {$wpdb->postmeta}
          WHERE meta_key = %s AND post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s)
-         ORDER BY post_id ASC LIMIT 500", $src_mk, $clean_mk));   // the deadline below is the real cap
+         ORDER BY post_id DESC LIMIT 500", $src_mk, $clean_mk));   // the deadline below is the real cap
     foreach ($rows ?: [] as $r) {
         if (time() > $deadline) return;
         $id = (int) $r->post_id;
@@ -897,7 +909,7 @@ function kidara_ds_clean_backfill(string $s, int $deadline): void
         "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id
          WHERE pm.meta_key = %s AND p.post_type = 'product' AND p.post_status <> 'trash'
            AND pm.post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s)
-         ORDER BY pm.post_id ASC LIMIT 50", $c['meta'] . '_id', $desc_mk));
+         ORDER BY pm.post_id DESC LIMIT 500", $c['meta'] . '_id', $desc_mk));   // the deadline below is the real cap
     foreach ($pids ?: [] as $pid) {
         if (time() > $deadline) return;
         $raw = (string) get_post_field('post_content', (int) $pid);
@@ -920,7 +932,7 @@ function kidara_ds_run(string $s, int $seconds = 20): array
 
     if (!is_array($queue) || !$queue) {
         if (time() - (int) kidara_ds_opt($s, 'last_full', 0) < 3 * HOUR_IN_SECONDS && !kidara_ds_opt($s, 'force', false)) {
-            kidara_ds_clean_backfill($s, time() + 120);
+            kidara_ds_clean_backfill($s, time() + max(120, $seconds));
             delete_transient($o . '_lock');
             return ['idle' => true];
         }
@@ -968,8 +980,11 @@ foreach (array_keys(kidara_suppliers()) as $kd_s) {
     add_action(kidara_supplier($kd_s)['opt'] . '_cron', function () use ($kd_s) {
         if (!function_exists('wc_get_product')) return;
         // While a pass is still creating products (first import), use most of the 5-minute slot; price/stock passes stay short.
+        // Same while a watermark backfill is pending, so already-imported photos get cleaned promptly.
         $st = kidara_ds_opt($kd_s, 'last_stats', []);
-        kidara_ds_run($kd_s, !empty($st['new']) ? 200 : 40);
+        $secs = !empty($st['new']) ? 200 : 40;
+        if ($secs < 200 && !empty(kidara_supplier($kd_s)['clean_watermark']) && kidara_ds_backfill_pending($kd_s)) $secs = 200;
+        kidara_ds_run($kd_s, $secs);
     });
 }
 unset($kd_s);

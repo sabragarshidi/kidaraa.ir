@@ -874,7 +874,7 @@ function kidara_ds_clean_backfill(string $s, int $deadline): void
     $rows = $wpdb->get_results($wpdb->prepare(
         "SELECT post_id, meta_value AS src FROM {$wpdb->postmeta}
          WHERE meta_key = %s AND post_id NOT IN (SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s)
-         ORDER BY post_id ASC LIMIT 40", $src_mk, $clean_mk));
+         ORDER BY post_id ASC LIMIT 500", $src_mk, $clean_mk));   // the deadline below is the real cap
     foreach ($rows ?: [] as $r) {
         if (time() > $deadline) return;
         $id = (int) $r->post_id;
@@ -920,7 +920,7 @@ function kidara_ds_run(string $s, int $seconds = 20): array
 
     if (!is_array($queue) || !$queue) {
         if (time() - (int) kidara_ds_opt($s, 'last_full', 0) < 3 * HOUR_IN_SECONDS && !kidara_ds_opt($s, 'force', false)) {
-            kidara_ds_clean_backfill($s, time() + 100);
+            kidara_ds_clean_backfill($s, time() + 120);
             delete_transient($o . '_lock');
             return ['idle' => true];
         }

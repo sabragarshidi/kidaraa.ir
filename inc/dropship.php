@@ -51,7 +51,7 @@ function kidara_suppliers(): array
             'skip'       => [453, 454, 522, 515, 676, 735, 732, 737, 745, 277, 623, 621, 512, 535, 636, 748],
             'winter_cats'=> [],
             'all_winter' => true,
-            'tag_cats'   => [304 => ['yalda', 'یلدا']],
+            'tag_cats'   => [],                             // Yalda tag dropped 2026-12-24 (campaign over)
             'max_images' => 4,
             'size_page'  => true,                           // size chart lives on the product page (sante table), not in the API
         ],

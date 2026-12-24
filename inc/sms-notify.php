@@ -43,7 +43,7 @@ add_action('woocommerce_order_status_changed', function ($id, $from, $to) {
     $name  = trim($o->get_billing_first_name() . ' ' . $o->get_billing_last_name()) ?: 'مشتری';
     $num   = kidara_fa((string) $o->get_order_number());
     $total = kidara_money($o->get_total());
-    if (in_array($to, ['processing', 'on-hold'], true)) {
+    if ($to === 'processing') {   // only paid orders (on-hold = unpaid; owner once paid a supplier on one)
         kidara_sms_once($o, 'order', $o->get_billing_phone(), 'kidara_sms_p_order', ['name' => $name, 'order' => $num]);
         kidara_sms_once($o, 'admin', (string) get_option('kidara_sms_admin_phone'), 'kidara_sms_p_admin', ['order' => $num, 'total' => $total]);
     } elseif ($to === 'completed') {

@@ -44,7 +44,7 @@ $kd_bacs = function ($s) {
     $s = is_array($s) ? $s : [];
     $msg = 'برای دریافت شماره کارت، ' . kidara_rubika_where() . ' به ما پیام بدهید و شماره سفارش را بگویید. بعد از واریز، عکس رسید را همان‌جا بفرستید تا سفارش شما ارسال شود.';
     return array_merge($s, [
-        'enabled'      => 'yes',
+        'enabled'      => 'no',   // OFF since 2026-12-24 (owner paid supplier on an unpaid on-hold order)
         'title'        => 'کارت به کارت',
         'description'  => 'سفارش ثبت می‌شود و شماره کارت را در روبیکا برایتان می‌فرستیم.',
         'instructions' => $msg,
@@ -56,7 +56,7 @@ add_filter('option_woocommerce_bacs_accounts', fn() => []);   // never print acc
 
 // Checkout: notice right above the payment methods.
 add_action('woocommerce_review_order_before_payment', function () {
-    echo kidara_rubika_box('سؤال دارید یا می‌خواهید کارت به کارت پرداخت کنید؟ در روبیکا به ما پیام بدهید.');
+    echo kidara_rubika_box('سؤالی دارید؟ در روبیکا به ما پیام بدهید.');
 });
 
 // Thank-you page of a card-to-card order: the same box, prominently.

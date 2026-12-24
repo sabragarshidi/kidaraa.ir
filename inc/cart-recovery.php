@@ -401,7 +401,7 @@ function kidara_cr_sms(string $phone, string $name, string $link) {
         $body = ['code' => $pattern, 'attributes' => ['name' => $name ?: 'مشتری', 'link' => $link], 'recipient' => $phone, 'line_number' => $line, 'number_format' => 'english'];
     } else {
         $ep = 'simple';
-        $text = ($name ? $name . ' عزیز، ' : '') . "سبد خرید شما در کیدارا ذخیره شده است.\nتکمیل خرید:\n$link\nپرداخت کارت به کارت هم ممکن است.\nکیدارا " . (defined('KIDARA_PHONE') ? KIDARA_PHONE : '');
+        $text = ($name ? $name . ' عزیز، ' : '') . "سبد خرید شما در کیدارا ذخیره شده است.\nتکمیل خرید:\n$link\nکیدارا " . (defined('KIDARA_PHONE') ? KIDARA_PHONE : '');
         $body = ['text' => $text, 'line_number' => $line, 'recipients' => [$phone], 'number_format' => 'english'];
     }
     $r = wp_remote_post('https://api.iranpayamak.com/ws/v1/sms/' . $ep, [

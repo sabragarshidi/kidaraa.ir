@@ -129,3 +129,9 @@ add_action('wp_head', function () {
     $u = get_template_directory_uri() . '/assets/img/icon-512.png';
     echo '<link rel="icon" href="' . esc_url($u) . '" sizes="512x512" type="image/png">' . "\n" . '<link rel="apple-touch-icon" href="' . esc_url($u) . '">' . "\n";
 }, 5);
+
+// Unpaid order kept open longer on purpose (e.g. after a manual payment-reminder SMS): order meta _kd_hold_until = unix time.
+add_filter('woocommerce_cancel_unpaid_order', function ($cancel, $order) {
+    $until = (int) $order->get_meta('_kd_hold_until');
+    return ($until && time() < $until) ? false : $cancel;
+}, 10, 2);

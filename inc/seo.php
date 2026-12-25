@@ -395,3 +395,16 @@ function kidara_seo_term_chain(WP_Term $t): array
     $chain[] = [$t->name, get_term_link($t)];
     return $chain;
 }
+
+/* ---------- removed products ---------- */
+// A product URL that no longer exists (e.g. the 2026-12-16 purge, still listed on Torob) → similar products instead of a 404.
+// 302 to the product search with the slug's words; Torob/Google see no product there and drop the old listing.
+add_action('template_redirect', function () {
+    if (!is_404()) return;
+    $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH));
+    if (!preg_match('#^/shop/([^/]+)/?$#u', $path, $m)) return;
+    $words = array_slice(array_filter(explode('-', $m[1]), fn($w) => mb_strlen($w) > 1 && !is_numeric($w)), 0, 3);
+    $q = $words ? implode(' ', $words) : '';
+    wp_safe_redirect($q ? add_query_arg(['s' => $q, 'post_type' => 'product'], home_url('/')) : wc_get_page_permalink('shop'), 302);
+    exit;
+}, 1);

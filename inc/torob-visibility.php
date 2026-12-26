@@ -36,7 +36,11 @@ function kidara_torob_set(int $id, bool $show): void {
     $old = get_post_meta($id, KIDARA_TOROB_META, true) === '1';
     if ($show) update_post_meta($id, KIDARA_TOROB_META, '1');
     else delete_post_meta($id, KIDARA_TOROB_META);
-    if ($old !== $show) kidara_torob_ping($id);
+    if ($old !== $show) {
+        if ($show) delete_post_meta($id, '_kd_torob_hidden_at');
+        else update_post_meta($id, '_kd_torob_hidden_at', time());
+        kidara_torob_ping($id);
+    }
 }
 
 /* ---------- Torob API filtering ---------- */
@@ -85,6 +89,29 @@ add_filter('rest_request_after_callbacks', function ($response, $handler, $reque
     }
     $response->set_data($data);
     return $response;
+}, 10, 3);
+
+/* ---------- Page webhook: announce only marked products ----------
+ * The plugin queues EVERY changed product page and tells Torob its URL, bypassing the API
+ * filter above. Drop published, unmarked products from the queue right before each run.
+ * Kept: marked products, removals (not published / deleted) and fresh hide pings (kidara_torob_set). */
+function kidara_torob_clean_queue(): void {
+    if (!kidara_torob_enabled()) return;
+    global $wpdb;
+    $t = $wpdb->prefix . 'torob_pending_product_page_webhook_calls';
+    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $t)) !== $t) return;
+    $wpdb->query($wpdb->prepare(
+        "DELETE q FROM {$t} q JOIN {$wpdb->posts} p ON p.ID = q.product_id AND p.post_status = 'publish'
+         LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s AND m.meta_value = '1'
+         LEFT JOIN {$wpdb->postmeta} h ON h.post_id = p.ID AND h.meta_key = '_kd_torob_hidden_at' AND h.meta_value > %d
+         WHERE m.meta_id IS NULL AND h.meta_id IS NULL",
+        KIDARA_TOROB_META, time() - HOUR_IN_SECONDS
+    ));
+}
+add_action('torob_process_pending_product_page_webhooks', 'kidara_torob_clean_queue', 1); // WP-Cron run
+add_filter('rest_pre_dispatch', function ($result, $server, $request) {                   // fallback runner
+    if (strpos($request->get_route(), '/torob-api/v1/product-webhook-runner') === 0) kidara_torob_clean_queue();
+    return $result;
 }, 10, 3);
 
 /* ---------- Admin ---------- */

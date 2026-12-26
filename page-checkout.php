@@ -6,10 +6,7 @@ while (have_posts()) : the_post();
     ?>
     <main class="container pb-17.5">
         <div class="woocommerce kd-wc kd-wc-checkout">
-            <?php
-            $kd_step = function_exists('kidara_cr_phone_step_html') ? kidara_cr_phone_step_html() : '';
-            echo $kd_step !== '' ? $kd_step : do_shortcode('[woocommerce_checkout]');
-            ?>
+            <?= do_shortcode('[woocommerce_checkout]') ?>
         </div>
     </main>
     <?php

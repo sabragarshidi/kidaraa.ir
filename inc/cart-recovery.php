@@ -156,11 +156,11 @@ add_action('woocommerce_order_status_changed', function ($oid, $from, $to) {
     $wpdb->query($wpdb->prepare("UPDATE $t SET status='paid', updated=%s WHERE (order_id=%d OR phone=%s) AND status IN ('open','ordered','sent')", current_time('mysql', true), $oid, $phone ?: '-'));
 }, 20, 3);
 
-/* ---------- checkout: phone first + live capture ---------- */
+/* ---------- checkout: phone after the name + live capture ---------- */
 
 add_filter('woocommerce_billing_fields', function ($f) {
     if (isset($f['billing_phone'])) {
-        $f['billing_phone']['priority'] = 1;
+        $f['billing_phone']['priority'] = 25;   // right after the last name (20)
         $f['billing_phone']['label'] = 'شماره موبایل';
         $f['billing_phone']['class'] = ['form-row-wide'];
         $f['billing_phone']['placeholder'] = '۰۹۱۲۳۴۵۶۷۸۹';
@@ -168,13 +168,16 @@ add_filter('woocommerce_billing_fields', function ($f) {
     }
     return $f;
 }, 30);
-// WC re-sorts the billing block by its own locale priorities; pin the phone to the top of the rendered list.
+// WC re-sorts the billing block by its own locale priorities; pin the phone right after the last name.
 add_filter('woocommerce_checkout_fields', function ($f) {
     if (isset($f['billing']['billing_phone'])) {
         $f['billing']['billing_phone']['label'] = 'شماره موبایل';
+        $f['billing']['billing_phone']['priority'] = 25;
         $phone = ['billing_phone' => $f['billing']['billing_phone']];
         unset($f['billing']['billing_phone']);
-        $f['billing'] = $phone + $f['billing'];
+        $i = array_search('billing_last_name', array_keys($f['billing']), true);
+        $i = $i === false ? 0 : $i + 1;
+        $f['billing'] = array_slice($f['billing'], 0, $i, true) + $phone + array_slice($f['billing'], $i, null, true);
     }
     return $f;
 }, 9999);

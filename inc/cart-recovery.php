@@ -201,8 +201,8 @@ add_action('wp_footer', function () {
   }
   document.addEventListener('input',function(e){ if(e.target&&e.target.id==='billing_phone'){clearTimeout(t);t=setTimeout(send,700);} });
   document.addEventListener('change',function(e){ var id=e.target&&e.target.id; if(id==='billing_phone'||id==='billing_first_name'||id==='billing_last_name') send(); });
-  // WC's address-i18n.js re-sorts the billing rows after load; keep the phone on top.
-  function pin(){var r=document.getElementById('billing_phone_field'),w=r&&r.parentNode;if(w&&w.firstElementChild!==r)w.insertBefore(r,w.firstElementChild);}
+  // WC's address-i18n.js re-sorts the billing rows after load; keep the phone right after the last name.
+  function pin(){var r=document.getElementById('billing_phone_field'),l=document.getElementById('billing_last_name_field');if(r&&l&&l.nextElementSibling!==r)l.parentNode.insertBefore(r,l.nextSibling);}
   pin(); if(window.jQuery) jQuery(document.body).on('country_to_state_changing country_to_state_changed updated_checkout',function(){setTimeout(pin,0);});
   window.addEventListener('load',function(){pin();setTimeout(pin,300);send();});
 })();

@@ -397,14 +397,13 @@ function kidara_seo_term_chain(WP_Term $t): array
 }
 
 /* ---------- removed products ---------- */
-// A product URL that no longer exists (e.g. the 2026-12-16 purge, still listed on Torob) → similar products instead of a 404.
-// 302 to the product search with the slug's words; Torob/Google see no product there and drop the old listing.
+// A product URL that no longer exists (e.g. the 2026-12-16 purge): answer 410 Gone so Google drops it fast,
+// but show similar products on that page (404.php reads $GLOBALS['kd_gone_q']) instead of a dead end.
 add_action('template_redirect', function () {
     if (!is_404()) return;
     $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH));
     if (!preg_match('#^/shop/([^/]+)/?$#u', $path, $m)) return;
     $words = array_slice(array_filter(explode('-', $m[1]), fn($w) => mb_strlen($w) > 1 && !is_numeric($w)), 0, 3);
-    $q = $words ? implode(' ', $words) : '';
-    wp_safe_redirect($q ? add_query_arg(['s' => $q, 'post_type' => 'product'], home_url('/')) : wc_get_page_permalink('shop'), 302);
-    exit;
+    $GLOBALS['kd_gone_q'] = implode(' ', $words);
+    status_header(410);
 }, 1);

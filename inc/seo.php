@@ -373,6 +373,13 @@ function kidara_seo_schema(): array
                 'shippingDestination' => ['@type' => 'DefinedRegion', 'addressCountry' => 'IR'],
             ];
         }
+        // Same terms as the FAQ and About pages: exchange or return within 7 days.
+        $offer['hasMerchantReturnPolicy'] = [
+            '@type'                => 'MerchantReturnPolicy',
+            'applicableCountry'    => 'IR',
+            'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays'   => 7,
+        ];
         $node = [
             '@context' => 'https://schema.org',
             '@type'    => 'Product',

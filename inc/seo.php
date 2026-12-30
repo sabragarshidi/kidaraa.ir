@@ -262,6 +262,9 @@ add_action('wp_head', function () {
     if (is_front_page()) $url = home_url('/');
     elseif (is_tax() || is_category() || is_tag()) $url = get_term_link(get_queried_object());
     elseif (function_exists('is_shop') && is_shop()) $url = get_permalink(wc_get_page_id('shop'));
+    // Page 2+ of a listing is canonical to itself, not to page 1.
+    if (!is_singular() && !is_front_page() && is_paged() && !is_wp_error($url)) $url = get_pagenum_link((int) get_query_var('paged'), false);
+    if (!is_wp_error($url)) $url = strtok($url, '?') ?: $url;
 
     $tags = [
         ['name', 'description', $c['desc']],
@@ -282,7 +285,7 @@ add_action('wp_head', function () {
         printf('<meta %s="%s" content="%s">' . "\n", $attr, esc_attr($key), esc_attr($val));
     }
     // Category / shop canonical (WP core only emits canonical for singular views)
-    if (!is_singular() && !is_wp_error($url) && (is_front_page() || is_tax() || is_category() || is_tag() || (function_exists('is_shop') && is_shop())) && !is_paged()) {
+    if (!is_singular() && !is_wp_error($url) && (is_front_page() || is_tax() || is_category() || is_tag() || (function_exists('is_shop') && is_shop()))) {
         if (!is_front_page()) printf('<link rel="canonical" href="%s">' . "\n", esc_url($url));
     }
 
@@ -292,6 +295,23 @@ add_action('wp_head', function () {
 }, 2);
 
 /* ---------- JSON-LD ---------- */
+/** Cost of the first enabled flat-rate method (the shop ships at one price country-wide), null if unknown. */
+function kidara_seo_flat_shipping(): ?float
+{
+    static $cost = false;
+    if ($cost !== false) return $cost;
+    $cost = null;
+    if (!class_exists('WC_Shipping_Zones')) return $cost;
+    $zones = array_column(WC_Shipping_Zones::get_zones(), 'shipping_methods');
+    $zones[] = (new WC_Shipping_Zone(0))->get_shipping_methods(true);
+    foreach ($zones as $methods) {
+        foreach ($methods as $m) {
+            if ($m->id === 'flat_rate' && $m->enabled === 'yes' && is_numeric($m->cost ?? null)) return $cost = (float) $m->cost;
+        }
+    }
+    return $cost;
+}
+
 function kidara_seo_schema(): array
 {
     $home  = home_url('/');
@@ -338,13 +358,20 @@ function kidara_seo_schema(): array
         $avail = $p->is_in_stock() ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
         $offer = ['@type' => 'Offer', 'url' => get_permalink($p->get_id()), 'priceCurrency' => $cur, 'availability' => $avail,
                   'itemCondition' => 'https://schema.org/NewCondition', 'seller' => ['@type' => 'Organization', 'name' => get_bloginfo('name')]];
-        if ($p->is_type('variable')) {
+        if ($p->is_type('variable') && (float) $p->get_variation_price('min') !== (float) $p->get_variation_price('max')) {
             $offer['@type']     = 'AggregateOffer';
             $offer['lowPrice']  = (string) round((float) $p->get_variation_price('min') * $mult);
             $offer['highPrice'] = (string) round((float) $p->get_variation_price('max') * $mult);
             $offer['offerCount'] = count($p->get_children());
         } else {
             $offer['price'] = (string) round((float) $p->get_price() * $mult);
+        }
+        if (($ship = kidara_seo_flat_shipping()) !== null) {
+            $offer['shippingDetails'] = [
+                '@type'               => 'OfferShippingDetails',
+                'shippingRate'        => ['@type' => 'MonetaryAmount', 'value' => (string) round($ship * $mult), 'currency' => $cur],
+                'shippingDestination' => ['@type' => 'DefinedRegion', 'addressCountry' => 'IR'],
+            ];
         }
         $node = [
             '@context' => 'https://schema.org',
